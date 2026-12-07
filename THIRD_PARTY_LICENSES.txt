@@ -1,0 +1,21 @@
+Third-Party Open-Source Licenses — ONGI Capture Tool
+====================================================
+
+This software includes or uses the following open-source packages:
+
+1. PySide6 (Qt for Python)
+   - License: GNU Lesser General Public License v3.0 (LGPL-3.0)
+   - Website: https://wiki.qt.io/Qt_for_Python
+   - Note: Full source code of ONGI Capture Tool is publicly available in this repository so users may relink or rebuild with a modified version of PySide6/Qt under LGPL-3.0.
+
+2. Pillow (Python Imaging Library Fork)
+   - License: MIT-CMU License
+   - Website: https://python-pillow.org/
+
+3. python-mss (Multiple Screenshots)
+   - License: MIT License
+   - Website: https://github.com/BoboTiG/python-mss
+
+4. External System Tools (Not Bundled)
+   - Screen recording invokes user-installed FFmpeg if available on PATH.
+   - OCR invokes built-in Windows 11 Media OCR APIs.

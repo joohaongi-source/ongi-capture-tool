@@ -1,0 +1,10 @@
+ONGI Capture Tool · © 2026 ONGI
+
+개인, 관공서, 학교, 회사 등 누구나 어디서나 무료로 사용할 수 있습니다.
+업무와 영리 활동에 사용하거나 프로그램을 무료로 공유할 수 있습니다.
+프로그램 자체의 유료 판매 및 재판매는 금지합니다.
+
+Anyone, including individuals, public agencies, schools, and companies, may use this program anywhere at no charge, including for business and commercial work. You may share it free of charge. Selling or reselling the program itself is prohibited.
+
+제3자 오픈소스 구성 요소에는 각각의 라이선스가 적용됩니다. 자세한 내용은 THIRD_PARTY_LICENSES.txt를 참고하세요.
+Third-party open-source components are governed by their respective licenses. See THIRD_PARTY_LICENSES.txt for details.
