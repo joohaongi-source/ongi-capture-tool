@@ -4,6 +4,9 @@
 
 ### Built for **Vibe Coding & Live Coding** — Stop Explaining UI Bugs in Paragraphs. Show It in 3 Seconds.
 
+> **Multilingual UI & Built-in Help (`F1`)**: **English · 한국어 · 日本語 · 中文** *(4 languages, instant live switching)*  
+> **100% Free & Ad-Free** for Windows 10 / 11
+
 **ONGI Capture Tool** is a free, ad-free Windows 11 screen capture & visual communication tool crafted for **AI Vibe Coding (Cursor, Claude, Antigravity, ChatGPT)** and **Live Coding demos**.  
 It includes every familiar Windows 11 Snipping Tool feature — plus precision pixel capture, dropdown/right-click menu freezing (`F9`), scrolling web page capture, auto-numbered AI request notes, and instant on-canvas button mockups.
 
@@ -65,7 +68,7 @@ venv\Scripts\python main.py
 
 ## Companion Suite
 
-- **[ONGI Image Viewer](https://github.com/joohaongi-source/ongi-image-viewer)** — Fast, ad-free, 16-language Windows image viewer & photo editor designed to work hand-in-hand with ONGI Capture Tool.
+- **[ONGI Image Viewer](https://github.com/joohaongi-source/ongi-image-viewer)** — Fast, ad-free, **18-language** Windows image viewer & photo editor designed to work hand-in-hand with ONGI Capture Tool.
 
 ---
 

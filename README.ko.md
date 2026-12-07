@@ -5,6 +5,9 @@
 ### **바이브 코딩(Vibe Coding) · 라이브 코딩(Live Coding) 필수 캡처 도구**  
 길게 말로 설명하지 마세요. **3초 만에 화면에 직접 표시해서 AI와 팀원에게 오해 없이 전달하세요.**
 
+> **4개국어 실시간 지원**: **한국어 · English · 日本語 · 中文** *(메뉴 및 내장 사용 설명서 `F1` 전체 지원)*  
+> **완전 무료 · 광고 없음** (Windows 10 / 11)
+
 **ONGI 캡처 도구**는 윈도우 11 기본 캡처 도구의 모든 기능을 100% 담고, **AI 바이브 코딩(Antigravity, Claude, Cursor, ChatGPT)**과 **라이브 코딩 시연**에 꼭 필요한 UI 설명 도구·긴 페이지 스크롤 캡처·메뉴 즉시 고정(`F9`) 기능을 더한 **무료·무광고** 프로그램입니다.
 
 > **[ONGI 이미지 뷰어](https://github.com/joohaongi-source/ongi-image-viewer)**와 한 세트로 연결해 캡처 → 편집 → 감상·인쇄까지 한 번에 끝낼 수 있습니다.
@@ -65,7 +68,7 @@ venv\Scripts\python main.py
 
 ## 함께 쓰면 최고의 세트: ONGI 이미지 뷰어
 
-- **[ONGI 이미지 뷰어](https://github.com/joohaongi-source/ongi-image-viewer)** — 빠르고 광고 없는 16개국어 지원 무료 이미지 뷰어 & 사진 편집기. 바이브 코딩 시안 확인과 캡처 결과물 관리에 완벽하게 어울립니다.
+- **[ONGI 이미지 뷰어](https://github.com/joohaongi-source/ongi-image-viewer)** — 빠르고 광고 없는 **18개국어** 지원 무료 이미지 뷰어 & 사진 편집기. 바이브 코딩 시안 확인과 캡처 결과물 관리에 완벽하게 어울립니다.
 
 ---
 
