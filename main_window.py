@@ -203,7 +203,7 @@ class HelpDialog(QDialog):
     def __init__(self, hotkey: str = "F9", lang: str = "ko", parent=None):
         super().__init__(parent)
         self.setWindowTitle(tr(lang, "help_title"))
-        self.resize(640, 560)
+        self.resize(780, 660)
 
         layout = QVBoxLayout(self)
         browser = QTextBrowser(self)
@@ -430,7 +430,9 @@ class SnippingMainWindow(QMainWindow):
         self.btn_new.setText(tr(lang, "new_capture"))
         self.btn_new.setToolTip(tr(lang, "new_capture_tip"))
         self.btn_precision.setText(" " + tr(lang, "precision_menu").replace("🎯 ", ""))
-        self.btn_precision.setToolTip(tr(lang, "precision_menu"))
+        self.btn_precision.setToolTip(
+            tr(lang, "precision_menu_tip", hk=self.settings.get("hotkey", "F9"))
+        )
         self._build_precision_menu()
         self._build_capture_mode_menu()
         self._build_delay_menu()
@@ -927,15 +929,21 @@ class SnippingMainWindow(QMainWindow):
 
     def _build_precision_menu(self):
         menu = QMenu(self)
+        menu.setToolTipsVisible(True)
+        hk = self.settings.get("hotkey", "F9")
+
         act_adj = QAction(tr(self.lang, "precision_adjust"), self)
+        act_adj.setToolTip(tr(self.lang, "precision_adjust_tip", hk=hk))
         act_adj.triggered.connect(lambda: self.start_capture_flow(immediate=False, adjust=True, override_mode="rect"))
         menu.addAction(act_adj)
 
         act_dd = QAction(tr(self.lang, "precision_dropdown"), self)
+        act_dd.setToolTip(tr(self.lang, "precision_dropdown_tip", hk=hk))
         act_dd.triggered.connect(lambda: self.start_capture_flow(immediate=False, adjust=True, override_mode="rect", override_delay=3))
         menu.addAction(act_dd)
 
         act_sc = QAction(tr(self.lang, "precision_scroll"), self)
+        act_sc.setToolTip(tr(self.lang, "precision_scroll_tip", hk=hk))
         act_sc.triggered.connect(lambda: self.start_capture_flow(immediate=False, adjust=True, override_mode="scroll"))
         menu.addAction(act_sc)
         self.btn_precision.setMenu(menu)

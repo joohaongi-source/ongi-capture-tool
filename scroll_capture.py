@@ -9,6 +9,18 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
 
 user32 = ctypes.windll.user32
 MOUSEEVENTF_WHEEL = 0x0800
+VK_SPACE = 0x20
+VK_ESCAPE = 0x1B
+
+
+class _POINT(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+
+
+def _get_cursor_pos() -> tuple[int, int]:
+    pt = _POINT()
+    user32.GetCursorPos(ctypes.byref(pt))
+    return pt.x, pt.y
 
 
 def _pil_to_qimage(pil_img: Image.Image) -> QImage:
@@ -162,14 +174,41 @@ class ScrollCaptureWorker(QThread):
     finished_image = Signal(QImage)
     failed = Signal(str)
 
-    def __init__(self, phys_rect: QRect, max_frames: int = 35, parent=None):
+    def __init__(self, phys_rect: QRect, max_frames: int = 35, bar_rect_getter=None, parent=None):
         super().__init__(parent)
         self.phys_rect = phys_rect
         self.max_frames = max_frames
+        self._bar_rect_getter = bar_rect_getter
         self._stop_requested = False
 
     def request_stop(self):
         self._stop_requested = True
+
+    def _is_stop_key_pressed(self) -> bool:
+        return bool((user32.GetAsyncKeyState(VK_SPACE) & 0x8000) or (user32.GetAsyncKeyState(VK_ESCAPE) & 0x8000))
+
+    def _is_cursor_near_bar(self) -> bool:
+        if not self._bar_rect_getter:
+            return False
+        bar_rect = self._bar_rect_getter()
+        if bar_rect is None:
+            return False
+        px, py = _get_cursor_pos()
+        # 중단 버튼 근처(여유 36px)에 마우스가 있으면 커서를 강제로 빼앗지 않음
+        return (
+            bar_rect.left() - 36 <= px <= bar_rect.right() + 36
+            and bar_rect.top() - 36 <= py <= bar_rect.bottom() + 36
+        )
+
+    def _sleep_with_stop_check(self, total_sec: float) -> bool:
+        """짧은 간격으로 나누어 대기하며 중단 버튼·키보드(Space/ESC)를 즉시 감지합니다."""
+        deadline = time.monotonic() + total_sec
+        while time.monotonic() < deadline:
+            if self._stop_requested or self._is_stop_key_pressed():
+                self._stop_requested = True
+                return True
+            time.sleep(0.04)
+        return self._stop_requested
 
     def run(self):
         frames: list[Image.Image] = []
@@ -183,13 +222,17 @@ class ScrollCaptureWorker(QThread):
         cy = self.phys_rect.y() + self.phys_rect.height() // 2
 
         try:
-            # 커서를 스크롤할 영역 안쪽으로 이동
-            user32.SetCursorPos(cx, cy)
-            time.sleep(0.18)
+            # 시작 전 키 상태 초기화
+            user32.GetAsyncKeyState(VK_SPACE)
+            user32.GetAsyncKeyState(VK_ESCAPE)
+
+            if self._sleep_with_stop_check(0.18):
+                pass
 
             with mss.mss() as sct:
                 for idx in range(self.max_frames):
-                    if self._stop_requested:
+                    if self._stop_requested or self._is_stop_key_pressed():
+                        self._stop_requested = True
                         break
                     raw = sct.grab(monitor)
                     img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
@@ -204,12 +247,28 @@ class ScrollCaptureWorker(QThread):
                     if self._stop_requested or idx >= self.max_frames - 1:
                         break
 
-                    # 마우스 휠 아래로 스크롤 (약 4노치)
-                    user32.SetCursorPos(cx, cy)
+                    # 현재 마우스 위치 저장 (사용자가 중단 버튼 위에 마우스를 두고 있어도 뺏지 않고 즉시 복원)
+                    saved_x, saved_y = _get_cursor_pos()
+                    cursor_in_capture = (
+                        self.phys_rect.left() <= saved_x <= self.phys_rect.right()
+                        and self.phys_rect.top() <= saved_y <= self.phys_rect.bottom()
+                    )
+                    if not cursor_in_capture:
+                        user32.SetCursorPos(cx, cy)
+
+                    # 마우스 휠 아래로 스크롤 (4노치, 초고속 전송 후 즉시 원래 마우스 위치 복원)
                     for _ in range(4):
+                        if self._stop_requested or self._is_stop_key_pressed():
+                            self._stop_requested = True
+                            break
                         user32.mouse_event(MOUSEEVENTF_WHEEL, 0, 0, ctypes.c_uint32(-120).value, 0)
-                        time.sleep(0.03)
-                    time.sleep(0.35)
+                        time.sleep(0.005)
+
+                    if not cursor_in_capture:
+                        user32.SetCursorPos(saved_x, saved_y)
+
+                    if self._sleep_with_stop_check(0.42):
+                        break
 
             if not frames:
                 self.failed.emit("캡처된 화면이 없습니다.")
@@ -232,7 +291,12 @@ class ScrollCaptureController(QWidget):
         super().__init__(parent)
         self.phys_rect = phys_rect
         self.border = ScrollBorderOverlay(phys_rect)
-        self.worker = ScrollCaptureWorker(phys_rect, parent=self)
+        self._bar_phys_rect: QRect | None = None
+        self.worker = ScrollCaptureWorker(
+            phys_rect,
+            bar_rect_getter=lambda: self._bar_phys_rect,
+            parent=self,
+        )
         self._cancelled = False
 
         self.setWindowFlags(
@@ -290,10 +354,10 @@ class ScrollCaptureController(QWidget):
         layout.setContentsMargins(12, 8, 12, 8)
         layout.setSpacing(10)
 
-        self.lbl_status = QLabel("📜 스크롤 캡처 중... (1장)")
+        self.lbl_status = QLabel("📜 스크롤 중... (1장)")
         layout.addWidget(self.lbl_status)
 
-        btn_stop = QPushButton("■ 여기서 완료")
+        btn_stop = QPushButton("■ 여기서 완료 (Space)")
         btn_stop.setObjectName("StopBtn")
         btn_stop.clicked.connect(self.stop_now)
         layout.addWidget(btn_stop)
@@ -304,18 +368,54 @@ class ScrollCaptureController(QWidget):
 
         root.addWidget(frame)
         self.adjustSize()
+        self._position_near_capture_rect()
 
-        geo = QGuiApplication.primaryScreen().geometry()
-        self.move(geo.x() + (geo.width() - self.width()) // 2, geo.y() + 24)
+    def _position_near_capture_rect(self):
+        """확정 버튼을 눌렀던 자리(캡처 영역 바로 아래 바깥쪽)에 중단 바를 배치합니다."""
+        screen = QGuiApplication.primaryScreen()
+        dpr = screen.devicePixelRatio() if screen else 1.0
+        geo = screen.availableGeometry() if screen else QRect(0, 0, 1920, 1080)
+
+        lx = int(round(self.phys_rect.x() / dpr))
+        ly = int(round(self.phys_rect.y() / dpr))
+        lw = int(round(self.phys_rect.width() / dpr))
+        lh = int(round(self.phys_rect.height() / dpr))
+
+        bw = self.width()
+        bh = self.height()
+
+        # 1순위: 캡처 영역 바로 아래 오른쪽 정렬 (확정 버튼이 있던 바로 그 자리)
+        tx = lx + lw - bw
+        tx = max(geo.left() + 8, min(tx, geo.right() - bw - 8))
+
+        if ly + lh + 10 + bh <= geo.bottom() - 4:
+            ty = ly + lh + 10
+        elif ly - bh - 10 >= geo.top() + 4:
+            # 2순위: 아래 공간이 부족하면 영역 바로 위 바깥쪽
+            ty = ly - bh - 10
+        else:
+            # 3순위: 전체 화면 수준이면 화면 우측 하단
+            ty = geo.bottom() - bh - 16
+            tx = geo.right() - bw - 16
+
+        self.move(tx, ty)
+        self._bar_phys_rect = QRect(
+            int(round(tx * dpr)),
+            int(round(ty * dpr)),
+            int(round(bw * dpr)),
+            int(round(bh * dpr)),
+        )
 
     def start(self):
         self.border.show()
         self.show()
+        self._position_near_capture_rect()
         self.worker.start()
 
     def _on_progress(self, count: int):
-        self.lbl_status.setText(f"📜 스크롤 캡처 중... ({count}장 촬영)")
+        self.lbl_status.setText(f"📜 스크롤 중... ({count}장)")
         self.adjustSize()
+        self._position_near_capture_rect()
 
     def stop_now(self):
         self.lbl_status.setText("이미지 이어 붙이는 중...")
