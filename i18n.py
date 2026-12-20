@@ -11,8 +11,11 @@ STRINGS = {
     "ko": {
         "app_title": "캡처 도구",
         "title_fmt": "캡처 도구 (단축키: {hk})",
-        "new_capture": "＋ 새 캡처",
-        "new_capture_tip": "드래그 후 즉시 캡처 (Ctrl+N)",
+        "new_capture": "새 캡처",
+        "new_capture_tip": "새 캡처 (Ctrl+N)",
+        "scroll_btn_tip": "스크롤 캡처",
+        "stitch_btn_tip": "캡처+캡처 합치기",
+        "mouse_menu_tip": "우/좌클릭({hk})",
         "precision_menu": "특수캡처",
         "precision_menu_tip": "특수캡처 메뉴 (정밀 모서리 조절 · 메뉴 3초 지연 · 긴 페이지 스크롤)\n💡 꿀팁: 우클릭·풀다운 메뉴는 펼쳐 둔 채 키보드 {hk}를 누르면 바로 화면이 멈춥니다!",
         "precision_adjust": "📐 영역 이동·크기 조절 후 확정 캡처",
@@ -43,7 +46,7 @@ STRINGS = {
         "help": "❓ 도움말",
         "design_label": "설명 도구:",
         "stamp": "① 번호표",
-        "text_btn": "💬 버튼/메모",
+        "text_btn": "텍스트",
         "spotlight": "🔦 스포트라이트",
         "mosaic": "▦ 모자이크",
         "measure": "📐 크기 측정",
@@ -62,7 +65,7 @@ STRINGS = {
         "menu_folder": "📁 스크린샷 폴더 열기",
         "menu_print": "🖨 인쇄 미리 보기 (Ctrl+P)",
         "menu_settings": "⚙ 설정",
-        "welcome_photo": "빠른 캡처는 <b>[＋ 새 캡처]</b>, 정밀 조절·메뉴·스크롤 캡처는 <b>{hk}</b> 또는 <b>[특수캡처]</b>를 누르세요.",
+        "welcome_photo": "빠른 캡처는 <b>[새 캡처 아이콘]</b>, 우클릭·풀다운 메뉴는 <b>{hk}</b>, 긴 페이지는 <b>[스크롤 캡처]</b>를 누르세요.",
         "welcome_video": "화면 녹화를 시작하려면 <b>[＋ 새 캡처]</b>를 눌러 녹화할 영역을 선택하세요.",
         "welcome_sub": "캡처 후 볼펜·도형·자르기·번호표·버튼 메모·글자 추출(OCR)을 바로 사용할 수 있습니다.",
         "ai_panel_title": "📝 AI 수정 요청서",
@@ -85,8 +88,11 @@ STRINGS = {
     "en": {
         "app_title": "Capture Tool",
         "title_fmt": "Capture Tool (Hotkey: {hk})",
-        "new_capture": "＋ New Snip",
-        "new_capture_tip": "Drag to capture immediately (Ctrl+N)",
+        "new_capture": "New Snip",
+        "new_capture_tip": "New Snip (Ctrl+N)",
+        "scroll_btn_tip": "Scroll Capture",
+        "stitch_btn_tip": "Stitch Capture+Capture",
+        "mouse_menu_tip": "Right/Left-Click Menu Capture ({hk})",
         "precision_menu": "Special",
         "precision_menu_tip": "Special Capture (Pixel-perfect resize · 3s menu capture · Long page scroll)\nTip: Open any right-click/dropdown menu and press {hk} to freeze instantly!",
         "precision_adjust": "📐 Adjust & Resize Before Capture",
@@ -117,7 +123,7 @@ STRINGS = {
         "help": "❓ Help",
         "design_label": "Annotate:",
         "stamp": "① Step Stamp",
-        "text_btn": "💬 Button/Note",
+        "text_btn": "Text",
         "spotlight": "🔦 Spotlight",
         "mosaic": "▦ Mosaic",
         "measure": "📐 Measure",
@@ -136,7 +142,7 @@ STRINGS = {
         "menu_folder": "📁 Open Screenshots Folder",
         "menu_print": "🖨 Print Preview (Ctrl+P)",
         "menu_settings": "⚙ Settings",
-        "welcome_photo": "Click <b>[＋ New Snip]</b> for instant capture, or press <b>{hk}</b> / <b>[Special]</b> for precision, menus &amp; scroll.",
+        "welcome_photo": "Click <b>[New Snip]</b> for instant capture, press <b>{hk}</b> for menus, or use <b>[Scroll / Stitch]</b> for long pages.",
         "welcome_video": "Click <b>[＋ New Snip]</b> to select a region and start screen recording.",
         "welcome_sub": "Annotate with pens, shapes, step stamps, inline notes, mosaic, OCR, and AI prompt notes.",
         "ai_panel_title": "📝 AI Request Notes",
@@ -159,8 +165,11 @@ STRINGS = {
     "ja": {
         "app_title": "キャプチャツール",
         "title_fmt": "キャプチャツール (ショートカット: {hk})",
-        "new_capture": "＋ 新規キャプチャ",
-        "new_capture_tip": "ドラッグして即座にキャプチャ (Ctrl+N)",
+        "new_capture": "新規キャプチャ",
+        "new_capture_tip": "新規キャプチャ (Ctrl+N)",
+        "scroll_btn_tip": "スクロール撮影",
+        "stitch_btn_tip": "連続キャプチャ結合",
+        "mouse_menu_tip": "右/左クリックメニュー撮影 ({hk})",
         "precision_menu": "特殊撮影",
         "precision_menu_tip": "特殊撮影メニュー (精密調整・メニュー3秒遅延・スクロール撮影)\nヒント: メニューを開いたまま {hk} を押すと即座に画面が固定されます！",
         "precision_adjust": "📐 範囲の移動・サイズ調整後に確定",
@@ -191,7 +200,7 @@ STRINGS = {
         "help": "❓ ヘルプ",
         "design_label": "説明ツール:",
         "stamp": "① 番号スタンプ",
-        "text_btn": "💬 ボタン/メモ",
+        "text_btn": "テキスト",
         "spotlight": "🔦 スポットライト",
         "mosaic": "▦ モザイク",
         "measure": "📐 サイズ計測",
@@ -210,7 +219,7 @@ STRINGS = {
         "menu_folder": "📁 保存フォルダを開く",
         "menu_print": "🖨 印刷プレビュー (Ctrl+P)",
         "menu_settings": "⚙ 設定",
-        "welcome_photo": "すぐ撮るには <b>[＋ 新規キャプチャ]</b>、精密調整・メニュー・スクロールは <b>{hk}</b> または <b>[特殊撮影]</b> を押してください。",
+        "welcome_photo": "すぐ撮るには <b>[新規キャプチャ]</b>、メニューは <b>{hk}</b>、長いページは <b>[スクロール撮影]</b> を押してください。",
         "welcome_video": "画面録画を開始するには <b>[＋ 新規キャプチャ]</b> を押して範囲を選択してください。",
         "welcome_sub": "撮影後すぐにペン・図形・番号スタンプ・メモ・モザイク・OCRが使えます。",
         "ai_panel_title": "📝 AI修正依頼メモ",
@@ -233,8 +242,11 @@ STRINGS = {
     "zh": {
         "app_title": "截图工具",
         "title_fmt": "截图工具 (快捷键: {hk})",
-        "new_capture": "＋ 新建截图",
-        "new_capture_tip": "拖动后立即截图 (Ctrl+N)",
+        "new_capture": "新建截图",
+        "new_capture_tip": "新建截图 (Ctrl+N)",
+        "scroll_btn_tip": "滚动截图",
+        "stitch_btn_tip": "多图拼接截图",
+        "mouse_menu_tip": "右键/左键菜单截图 ({hk})",
         "precision_menu": "特殊截图",
         "precision_menu_tip": "特殊截图菜单 (精准微调 · 菜单3秒延迟 · 长网页滚动截图)\n提示: 打开右键或下拉菜单后直接按 {hk} 即可立刻定格画面！",
         "precision_adjust": "📐 调整区域位置和大小后确认",
@@ -265,7 +277,7 @@ STRINGS = {
         "help": "❓ 帮助",
         "design_label": "标注工具:",
         "stamp": "① 序号标记",
-        "text_btn": "💬 按钮/文字",
+        "text_btn": "文字",
         "spotlight": "🔦 聚光灯",
         "mosaic": "▦ 马赛克",
         "measure": "📐 尺寸测量",
@@ -284,7 +296,7 @@ STRINGS = {
         "menu_folder": "📁 打开截图文件夹",
         "menu_print": "🖨 打印预览 (Ctrl+P)",
         "menu_settings": "⚙ 设置",
-        "welcome_photo": "快速截图请点 <b>[＋ 新建截图]</b>，精准微调·菜单·滚动截图请按 <b>{hk}</b> 或 <b>[特殊截图]</b>。",
+        "welcome_photo": "快速截图请点 <b>[新建截图]</b>，截取右键/下拉菜单请按 <b>{hk}</b>，长网页请点 <b>[滚动截图]</b>。",
         "welcome_video": "点击 <b>[＋ 新建截图]</b> 框选区域即可开始录屏。",
         "welcome_sub": "支持画笔、形状、序号标记、行内文字按钮、马赛克、文字识别(OCR)与AI需求单。",
         "ai_panel_title": "📝 AI修改需求单",
@@ -505,48 +517,39 @@ def get_help_html(lang: str, hotkey: str = "F9") -> str:
     <h2>📸 ONGI 캡처 도구 쉬운 사용 설명서</h2>
     <p>윈도우 11 기본 캡처 기능에 <b>바이브 코딩·AI 설명 도구</b>, <b>4개국어</b>, <b>4가지 테마</b>를 더한 무료 캡처 프로그램입니다.</p>
 
-    <h3>1. 한눈에 보는 상황별 선택표</h3>
+        <h3>1. 한눈에 보는 상황별 선택표</h3>
     <table>
-        <tr><th>내가 하고 싶은 일</th><th>눌러야 할 버튼 / 키</th><th>설명</th></tr>
-        <tr><td><b>1. 평소 빠르게 찍기</b></td><td><code>＋ 새 캡처</code></td><td>마우스로 드래그하고 손을 떼면 즉시 캡처됩니다.</td></tr>
-        <tr><td><b>2. 아이콘·모서리를 정확히 맞춰 찍기</b></td><td><code>특수캡처</code> → <code>📐 영역 이동·크기 조절</code></td><td>네모를 그린 뒤 안쪽 이동 · 모서리 크기 조절 후 <b>Enter / 우클릭 / 파란 ✓</b>로 확정합니다.</td></tr>
-        <tr><td><b>3. 우클릭 · 좌클릭 풀다운 메뉴 찍기</b></td><td>메뉴 펼쳐 두고 <code>{hotkey}</code><br>(또는 <code>특수캡처</code> → <code>3초 지연</code>)</td><td>메뉴가 닫히지 않고 열린 그대로 화면이 멈춰서 깔끔하게 캡처됩니다.</td></tr>
-        <tr><td><b>4. 한 화면 넘는 긴 인터넷 페이지 찍기</b></td><td><code>특수캡처</code> → <code>📜 스크롤 캡처</code></td><td>영역 지정 후 자동으로 아래로 내려가며 한 장의 긴 이미지로 이어 붙입니다.</td></tr>
+        <tr><th>내가 하고 싶은 일</th><th>눌러야 할 아이콘 / 키</th><th>설명</th></tr>
+        <tr><td><b>1. 빠른 일반 캡처</b></td><td><code>새 캡처</code> (<code>Ctrl+N</code>)</td><td>드래그하고 손을 떼면 즉시 캡처됩니다.</td></tr>
+        <tr><td><b>2. 긴 페이지 스크롤 캡처</b></td><td><code>스크롤 (▲▼)</code></td><td>영역을 잡은 뒤 <b>▲▼ 버튼으로 횟수(기본 2회)</b>를 맞추고 <b>[▶ 시작]</b> 클릭!</td></tr>
+        <tr><td><b>3. 캡처 + 캡처 하나로 합치기</b></td><td><code>캡처+캡처 합치기</code></td><td><b>여러 창이나 한 페이지에서 필요한 부분만 골라 캡처</b>해 한 이미지로 모아 봅니다.</td></tr>
+        <tr><td><b>4. 우클릭 · 좌클릭 메뉴 찍기</b></td><td><code>마우스 메뉴 캡처</code> 또는 <code>{hotkey}</code></td><td>버튼을 누른 뒤 원하는 곳에서 우/좌클릭하면 메뉴가 열린 채 자동 정지·캡처됩니다.</td></tr>
+        <tr><td><b>5. 필요 없는 구간 잘라 버리기</b></td><td><code>✂ 자르기</code> → <code>🗑 필요없는 구간 삭제</code></td><td>버릴 구간만 드래그해 삭제하고 위·아래 남은 부분을 딱 이어 붙입니다.</td></tr>
     </table>
 
-    <h3>2. 단계별 따라 하기 ① : 모서리 정밀하게 맞춰 찍기</h3>
+    <h3>2. 우클릭·좌클릭 메뉴 찍기</h3>
     <ol>
-        <li>왼쪽 위 <b>[특수캡처] → [📐 영역 이동·크기 조절 후 확정 캡처]</b>를 누릅니다.</li>
-        <li>화면이 어두워지면 마우스로 대충 네모를 그리고 손을 뗍니다. *(바로 닫히지 않고 흰색 조절점 8개가 남습니다.)*</li>
-        <li>이제 천천히 정확하게 맞춥니다:
+        <li><b>방법 A (마우스 아이콘)</b>: 상단 <b>[🖱 우/좌클릭 메뉴 캡처]</b> 클릭 → 원하는 곳에서 우클릭(또는 좌클릭으로 메뉴 펼치기) → 메뉴가 펼쳐진 직후 화면이 자동으로 멈추면 드래그해서 캡처!</li>
+        <li><b>방법 B (단축키 {hotkey})</b>: 메뉴를 펼쳐 둔 채 키보드 <code>{hotkey}</code> 한 번 → 드래그해서 캡처!</li>
+    </ol>
+
+    <h3>3. 스크롤 캡처 &amp; 캡처+캡처 합치기</h3>
+    <ol>
+        <li><b>스크롤 캡처 (▲▼ 아이콘)</b>: 영역 드래그 → 바로 아래 바에서 <b>▲▼ 버튼으로 스크롤 횟수(기본 2회, 0=끝까지 자동)</b> 지정 → <b>[▶ 시작]</b> 클릭! *(중간 중단: <b>[■ 여기서 완료]</b> 또는 <code>Space</code> / <code>ESC</code>)*</li>
+        <li><b>캡처 + 캡처 합치기 (모아 보기)</b>: 여러 창이나 한 페이지의 필요한 부분만 골라 한 이미지에서 보고 싶을 때 사용합니다.
             <ul>
-                <li><b>영역 이동</b>: 네모 안쪽을 마우스로 끌어 이동, 또는 키보드 방향키 <code>↑↓←→</code>(<b>1픽셀</b>) · <code>Shift+방향키</code>(<b>10픽셀</b>) 미세 이동</li>
-                <li><b>크기 조절</b>: 모서리·변의 흰색 작은 네모 8개를 끌어 늘리거나 줄이기</li>
+                <li>아이콘 클릭 → <b>1번 영역 캡처</b> → 화면 상단 바에서 <b>[➕ 2번 캡처 찍기]</b> 클릭(다른 창으로 이동·스크롤 가능) → <b>2번 영역 캡처</b>!</li>
+                <li>필요한 만큼 계속 추가한 뒤 <b>[✓ 합치기 완료]</b>를 누르면 한 이미지로 깔끔하게 합쳐집니다.</li>
             </ul>
         </li>
-        <li>딱 맞으면 아래 셋 중 편한 걸로 확정: <b>마우스 우클릭</b> / <b>키보드 Enter</b> / 네모 아래 <b>파란색 ✓ 캡처 확정</b> 클릭</li>
-    </ol>
-    <div class="tip"><b>실수했을 때:</b> 네모를 처음부터 다시 그리려면 <code>ESC</code> 한 번 (또는 <b>↺ 다시 지정</b> 클릭), 캡처 자체를 그만두려면 <code>ESC</code>를 한 번 더 누르세요.</div>
-
-    <h3>3. 단계별 따라 하기 ② : 우클릭·풀다운 메뉴 찍기 (가장 빠른 방법!)</h3>
-    <ol>
-        <li>원하는 프로그램에서 우클릭 메뉴나 상단 풀다운 메뉴를 펼쳐 둡니다.</li>
-        <li>키보드 <code>{hotkey}</code>를 한 번 누릅니다. *(메뉴가 열린 채 화면이 멈추며 자동으로 영역 조절 모드가 됩니다.)*</li>
-        <li>위와 똑같이 네모 그리기 → 이동·크기 조절 → <b>우클릭 / Enter / ✓ 확정</b>!</li>
+        <li><b>불필요한 구간 삭제</b>: <b>[✂ 자르기] → [🗑 필요없는 구간 삭제]</b> 선택 → 버릴 구간 드래그 → <b>[🗑 삭제 적용]</b>!</li>
     </ol>
 
-    <h3>4. 단계별 따라 하기 ③ : 긴 인터넷 페이지 스크롤 캡처 (📜)</h3>
-    <ol>
-        <li><b>[특수캡처] → [📜 긴 인터넷 페이지 스크롤 캡처]</b>를 누르고 스크롤할 영역을 잡아 확정합니다.</li>
-        <li>자동으로 아래로 내려가며 한 장으로 이어 붙입니다.</li>
-        <li><b>중간에 원하는 곳에서 멈추기</b>: 확정 버튼을 눌렀던 <b>바로 그 자리</b>에 뜨는 <b>[■ 여기서 완료 (Space)]</b>를 클릭하거나, 키보드 <code>Space</code> 또는 <code>ESC</code>를 누르면 즉시 거기까지 이어 붙여 완료합니다!</li>
-    </ol>
-
-    <h3>5. 바이브 코딩 · UI 설명 도구 사용법</h3>
+    <h3>4. 알캡처 스타일 글쓰기 &amp; AI 설명 도구</h3>
     <ul>
-        <li><b>① 번호표 + 📝 AI 수정 요청서</b>: 캡처 화면의 수정할 위치에 <code>① ② ③</code> 번호를 찍으면 오른쪽 <b>AI 수정 요청서</b>에 항목이 자동 생성됩니다. 내용을 적은 뒤 <b>요청 글 복사 + 편집된 이미지 복사</b>로 AI 채팅창에 바로 붙여넣으세요.</li>
-        <li><b>💬 버튼/메모 (화면 바로 입력)</b>: 둥근 버튼·사각 버튼·말풍선·글자만 중 선택 후 화면을 클릭하면 팝업 없이 <b>그 자리에서 바로 입력</b>됩니다. (<code>Enter</code> 확정 / <code>Shift+Enter</code> 줄바꿈)</li>
-        <li><b>🔦 스포트라이트</b>(강조) &nbsp;|&nbsp; <b>▦ 모자이크</b>(가리기) &nbsp;|&nbsp; <b>📐 크기 측정</b>(가로×세로 px) &nbsp;|&nbsp; <b>🎨 색상 선택</b>(<code>#HEX</code> 자동 복사) &nbsp;|&nbsp; <b>⬜ 여백 늘리기</b></li>
+        <li><b>T 텍스트 (알캡처 스타일 글쓰기)</b>: 화면을 클릭하면 글쓰기 상자 바로 위에 <b>미니 서식 바(크기 · 색상 · B · I · U)</b>가 뜹니다. <code>Enter</code>로 줄바꿈, 바깥 클릭 또는 <code>Ctrl+Enter</code>로 확정, 더블클릭으로 언제든 재수정!</li>
+        <li><b>① 번호표 + 📝 AI 수정 요청서</b>: 수정할 위치에 <code>① ② ③</code> 번호를 찍으면 오른쪽 <b>AI 수정 요청서</b>에 항목이 자동 생성됩니다.</li>
+        <li><b>🔦 스포트라이트</b>(강조) &nbsp;|&nbsp; <b>▦ 모자이크</b>(가리기) &nbsp;|&nbsp; <b>📐 크기 측정</b> &nbsp;|&nbsp; <b>🎨 색상 선택</b>(<code>#HEX</code>) &nbsp;|&nbsp; <b>⬜ 여백 늘리기</b></li>
     </ul>
 
     <h3>6. 편의 기능 &amp; 설정 안내</h3>

@@ -82,8 +82,26 @@ ICON_PATHS = {
         '<path d="M10.5 9.2L12 8v8M10 16h4"/>'
     ),
     "text_btn": (
-        '<rect x="3" y="5" width="18" height="12" rx="3"/>'
-        '<path d="M8 10h8M12 10v4.5"/>'
+        '<rect x="4" y="4" width="16" height="16" rx="1.8"/>'
+        '<path d="M8.5 8.5h7M12 8.5v7.5"/>'
+    ),
+    "new_capture": (
+        '<path d="M6.5 3v14.5H21M3 6.5h14.5V21"/>'
+        '<path d="M12 9.2v5.6M9.2 12h5.6"/>'
+    ),
+    "scroll_capture": (
+        '<rect x="3.5" y="3.5" width="17" height="17" rx="1.5"/>'
+        '<polygon points="12,7.2 8.2,10.8 15.8,10.8" fill="currentColor" stroke="none"/>'
+        '<polygon points="12,16.8 8.2,13.2 15.8,13.2" fill="currentColor" stroke="none"/>'
+    ),
+    "stitch_capture": (
+        '<rect x="3.5" y="3.5" width="12" height="7" rx="1.4"/>'
+        '<rect x="3.5" y="13.5" width="12" height="7" rx="1.4"/>'
+        '<path d="M18.5 9.5v5M16 12h5"/>'
+    ),
+    "mouse_menu": (
+        '<rect x="6.5" y="3.5" width="11" height="17" rx="5.5"/>'
+        '<path d="M12 3.5v6.5M6.5 10h11"/>'
     ),
     "spotlight": (
         '<circle cx="12" cy="11" r="4.5"/>'
@@ -125,7 +143,7 @@ def make_svg_icon(name: str, color: str = "#1F2328", size: int = 20) -> QIcon:
     body = ICON_PATHS.get(name, "")
     svg = (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 24 24" '
-        f'fill="none" stroke="{color}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'
+        f'fill="none" stroke="{color}" color="{color}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'
         f'{body}</svg>'
     )
     renderer = QSvgRenderer(QByteArray(svg.encode("utf-8")))

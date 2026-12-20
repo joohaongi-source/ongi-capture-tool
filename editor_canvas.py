@@ -14,7 +14,15 @@ from PySide6.QtGui import (
     QPen,
     QPolygonF,
 )
-from PySide6.QtWidgets import QPlainTextEdit, QWidget
+from PySide6.QtWidgets import (
+    QColorDialog,
+    QComboBox,
+    QFrame,
+    QHBoxLayout,
+    QPlainTextEdit,
+    QPushButton,
+    QWidget,
+)
 
 
 @dataclass
@@ -50,10 +58,13 @@ class TextNoteItem:
     pos: tuple[float, float] = (0.0, 0.0)
     bg_color: str = "#FFFFFF"
     border_color: str = "#0078D4"
-    text_color: str = "#111111"
-    font_size: int = 13
-    style: str = "rounded"  # "rect" | "rounded" | "callout" | "plain"
+    text_color: str = "#E81123"
+    font_size: int = 12
+    style: str = "plain"  # "plain" (알캡처 스타일 기본) | "rect" | "rounded" | "callout"
     is_callout: bool = False  # 하위 호환용
+    bold: bool = False
+    italic: bool = False
+    underline: bool = False
 
 
 @dataclass
@@ -86,14 +97,22 @@ def _clone_items(items: list) -> list:
     return copy.deepcopy(items)
 
 
+def _make_text_font(item: TextNoteItem) -> QFont:
+    font = QFont("Malgun Gothic", item.font_size)
+    font.setBold(bool(getattr(item, "bold", False)))
+    font.setItalic(bool(getattr(item, "italic", False)))
+    font.setUnderline(bool(getattr(item, "underline", False)))
+    return font
+
+
 def _text_note_rect(item: TextNoteItem) -> QRectF:
-    font = QFont("Malgun Gothic", item.font_size, QFont.Weight.Bold)
+    font = _make_text_font(item)
     fm = QFontMetricsF(font)
     lines = item.text.split("\n") or [""]
     max_w = max(fm.horizontalAdvance(line) for line in lines)
     total_h = fm.height() * len(lines)
-    pad_x, pad_y = 12.0, 8.0
-    return QRectF(item.pos[0], item.pos[1], max(50.0, max_w + pad_x * 2), total_h + pad_y * 2)
+    pad_x, pad_y = (6.0, 4.0) if getattr(item, "style", "plain") == "plain" else (12.0, 8.0)
+    return QRectF(item.pos[0], item.pos[1], max(32.0, max_w + pad_x * 2), total_h + pad_y * 2)
 
 
 def _draw_mosaic(painter: QPainter, base_image: QImage, item: MosaicItem, selected: bool = False):
@@ -258,8 +277,11 @@ def _draw_item(painter: QPainter, item, base_image: QImage | None = None, select
 
         # 텍스트
         painter.setPen(QColor(item.text_color))
-        painter.setFont(QFont("Malgun Gothic", item.font_size, QFont.Weight.Bold))
-        painter.drawText(rect.adjusted(10, 6, -10, -6), Qt.AlignmentFlag.AlignCenter, item.text)
+        painter.setFont(_make_text_font(item))
+        if style == "plain":
+            painter.drawText(rect.adjusted(6, 4, -6, -4), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop, item.text)
+        else:
+            painter.drawText(rect.adjusted(10, 6, -10, -6), Qt.AlignmentFlag.AlignCenter, item.text)
         if selected:
             painter.setPen(QPen(QColor("#0078D4"), 1.5, Qt.PenStyle.DashLine))
             painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -348,27 +370,155 @@ def _hit_test_item(item, pt: QPointF, tolerance: float = 10.0) -> bool:
     return False
 
 
+class TextMiniToolbar(QFrame):
+    """알캡처 스타일 텍스트 입력용 미니 서식 바 (크기 · 색상 · B · I · U)"""
+
+    format_changed = Signal()
+
+    SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 64, 72]
+
+    def __init__(self, parent, font_size: int, color: str, bold: bool, italic: bool, underline: bool):
+        super().__init__(parent)
+        self.current_color = color
+        self.setObjectName("TextMiniBar")
+        self.setStyleSheet(
+            """
+            #TextMiniBar {
+                background-color: #FFFFFF;
+                border: 1px solid #D0D7DE;
+                border-radius: 10px;
+            }
+            QComboBox {
+                background-color: #FFFFFF;
+                color: #1F2328;
+                border: 1px solid #C8CFD6;
+                border-radius: 4px;
+                padding: 2px 6px;
+                font-family: "Segoe UI", "Malgun Gothic";
+                font-size: 12px;
+                min-width: 52px;
+                min-height: 24px;
+            }
+            QPushButton.fmtBtn {
+                background-color: transparent;
+                color: #1F2328;
+                border: none;
+                border-radius: 6px;
+                font-family: "Segoe UI", "Malgun Gothic";
+                font-size: 14px;
+                min-width: 28px;
+                max-width: 28px;
+                min-height: 28px;
+                max-height: 28px;
+            }
+            QPushButton.fmtBtn:hover {
+                background-color: #EEF2F6;
+            }
+            QPushButton.fmtBtn:checked {
+                background-color: #E3F2FD;
+                color: #0078D4;
+            }
+            """
+        )
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(8, 5, 8, 5)
+        lay.setSpacing(6)
+
+        self.cmb_size = QComboBox(self)
+        for sz in self.SIZES:
+            self.cmb_size.addItem(str(sz), sz)
+        idx = self.cmb_size.findData(font_size)
+        if idx >= 0:
+            self.cmb_size.setCurrentIndex(idx)
+        else:
+            self.cmb_size.setCurrentText(str(font_size))
+        self.cmb_size.currentIndexChanged.connect(lambda _i: self.format_changed.emit())
+        lay.addWidget(self.cmb_size)
+
+        self.btn_color = QPushButton("", self)
+        self.btn_color.setObjectName("TextColorDot")
+        self.btn_color.setFixedSize(22, 22)
+        self.btn_color.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_color.setToolTip("글자 색상")
+        self._refresh_color_btn()
+        self.btn_color.clicked.connect(self._pick_color)
+        lay.addWidget(self.btn_color)
+
+        self.btn_bold = QPushButton("B", self)
+        self.btn_bold.setProperty("class", "fmtBtn")
+        self.btn_bold.setCheckable(True)
+        self.btn_bold.setChecked(bold)
+        self.btn_bold.setStyleSheet("font-weight: 800;")
+        self.btn_bold.toggled.connect(lambda _c: self.format_changed.emit())
+        lay.addWidget(self.btn_bold)
+
+        self.btn_italic = QPushButton("I", self)
+        self.btn_italic.setProperty("class", "fmtBtn")
+        self.btn_italic.setCheckable(True)
+        self.btn_italic.setChecked(italic)
+        self.btn_italic.setStyleSheet("font-style: italic; font-weight: 600;")
+        self.btn_italic.toggled.connect(lambda _c: self.format_changed.emit())
+        lay.addWidget(self.btn_italic)
+
+        self.btn_underline = QPushButton("U", self)
+        self.btn_underline.setProperty("class", "fmtBtn")
+        self.btn_underline.setCheckable(True)
+        self.btn_underline.setChecked(underline)
+        self.btn_underline.setStyleSheet("text-decoration: underline; font-weight: 600;")
+        self.btn_underline.toggled.connect(lambda _c: self.format_changed.emit())
+        lay.addWidget(self.btn_underline)
+
+        self.adjustSize()
+
+    def _refresh_color_btn(self):
+        self.btn_color.setStyleSheet(
+            f"QPushButton#TextColorDot {{ "
+            f"background-color: {self.current_color}; "
+            f"border: 1.5px solid #9AA4B2; border-radius: 13px; "
+            f"min-width: 22px; max-width: 22px; min-height: 22px; max-height: 22px; "
+            f"padding: 0px; margin: 0px; }}"
+        )
+
+    def _pick_color(self):
+        col = QColorDialog.getColor(QColor(self.current_color), self, "글자 색상 선택")
+        if col.isValid():
+            self.current_color = col.name()
+            self._refresh_color_btn()
+            self.format_changed.emit()
+
+    def get_values(self) -> tuple[int, str, bool, bool, bool]:
+        sz = self.cmb_size.currentData()
+        if sz is None:
+            try:
+                sz = int(self.cmb_size.currentText())
+            except ValueError:
+                sz = 12
+        return (
+            int(sz),
+            self.current_color,
+            self.btn_bold.isChecked(),
+            self.btn_italic.isChecked(),
+            self.btn_underline.isChecked(),
+        )
+
+
 class InlineTextEditor(QPlainTextEdit):
-    """캔버스 위에서 바로 글을 입력하는 인라인 편집기 (Enter: 확정, Shift+Enter: 줄바꿈, ESC: 취소)"""
+    """알캡처 스타일 인라인 텍스트 입력창 (Enter: 줄바꿈, Ctrl+Enter 또는 바깥 클릭: 확정, ESC: 취소)"""
 
     commit_requested = Signal()
     cancel_requested = Signal()
 
     def keyPressEvent(self, event):
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
-                super().keyPressEvent(event)
-            else:
+            if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
                 self.commit_requested.emit()
+                return
+            super().keyPressEvent(event)
             return
         if event.key() == Qt.Key.Key_Escape:
             self.cancel_requested.emit()
             return
         super().keyPressEvent(event)
-
-    def focusOutEvent(self, event):
-        super().focusOutEvent(event)
-        self.commit_requested.emit()
 
 
 class EditorCanvas(QWidget):
@@ -387,8 +537,8 @@ class EditorCanvas(QWidget):
         self.undo_stack: list[CanvasState] = []
         self.redo_stack: list[CanvasState] = []
 
-        # 도구 상태
-        self.tool: str = "pen"  # select, pen, highlighter, eraser, shape, crop, ocr, stamp, text, spotlight, mosaic, eyedropper, measure
+        # 도구 상태 (기본값 none: 캡처 후 펜이 자동 지정되지 않도록 함)
+        self.tool: str = "none"  # none, pen, highlighter, eraser, shape, crop, ocr, stamp, text, spotlight, mosaic, eyedropper, measure
         self.shape_type: str = "rect"
         self.pen_color: str = "#E81123"
         self.pen_width: float = 4.0
@@ -398,13 +548,17 @@ class EditorCanvas(QWidget):
         self.shape_fill_color: str = "none"
         self.shape_width: float = 3.0
         self.stamp_color: str = "#E81123"
-        self.text_style: str = "rounded"  # "rect" | "rounded" | "callout" | "plain"
+        self.text_style: str = "plain"  # 알캡처 스타일 기본 ("plain")
         self.text_bg_color: str = "#FFFFFF"
         self.text_border_color: str = "#0078D4"
-        self.text_color: str = "#111111"
-        self.text_font_size: int = 13
+        self.text_color: str = "#E81123"
+        self.text_font_size: int = 12
+        self.text_bold: bool = False
+        self.text_italic: bool = False
+        self.text_underline: bool = False
 
         self._inline_editor: InlineTextEditor | None = None
+        self._text_mini_bar: TextMiniToolbar | None = None
         self._editing_note_index: int = -1
         self._editing_note_pos = QPointF()
 
@@ -418,8 +572,10 @@ class EditorCanvas(QWidget):
         self._moving_item = False
         self._move_last_pt = QPointF()
 
-        # 자르기(Crop) 상태
+        # 자르기(Crop) 및 불필요 구간 삭제(cut_strip) 상태
+        self.crop_mode: str = "keep"  # "keep" (남길 부분 자르기) | "cut_strip" (불필요 구간 잘라 버리기)
         self._crop_rect = QRectF()
+        self._cut_strip_rect = QRectF()
         self._crop_handle: str | None = None
         self._crop_drag_start = QPointF()
         self._crop_orig_rect = QRectF()
@@ -549,13 +705,53 @@ class EditorCanvas(QWidget):
         self._emit_stamps()
         self.update()
 
+    def append_image_below(self, new_img: QImage):
+        """현재 이미지 아래에 새 캡처 이미지를 이어 붙여 한 장으로 합칩니다 (캡처+캡처 합치기)."""
+        if new_img.isNull():
+            return
+        if not self.has_image():
+            self.set_image(new_img)
+            return
+        self._commit_inline_editor()
+        self._push_undo()
+        top_img = self.render_final_image()
+        bot_img = new_img.convertToFormat(QImage.Format.Format_ARGB32)
+        w = max(top_img.width(), bot_img.width())
+        h = top_img.height() + bot_img.height()
+        combined = QImage(w, h, QImage.Format.Format_ARGB32)
+        combined.fill(QColor("#FFFFFF"))
+        p = QPainter(combined)
+        p.drawImage(0, 0, top_img)
+        p.drawImage(0, top_img.height(), bot_img)
+        p.end()
+
+        self.base_image = combined
+        self.items = []
+        self._selected_index = -1
+        self.ocr_data = None
+        self.ocr_selected_words.clear()
+        self._crop_rect = QRectF(0, 0, self.base_image.width(), self.base_image.height())
+        self._cut_strip_rect = QRectF()
+        self._update_canvas_size()
+        self._emit_stamps()
+        self.state_changed.emit()
+        self.update()
+
+    def set_crop_mode(self, mode: str):
+        self.crop_mode = mode if mode in ("keep", "cut_strip") else "keep"
+        self._cut_strip_rect = QRectF()
+        if self.has_image():
+            self._crop_rect = QRectF(0, 0, self.base_image.width(), self.base_image.height())
+        self.update()
+
     def set_tool(self, tool: str):
         self._commit_inline_editor()
         self.tool = tool
-        if tool not in ("shape", "select", "stamp", "text"):
+        if tool not in ("none", "shape", "select", "stamp", "text"):
             self._selected_index = -1
         if tool == "crop" and self.has_image():
             self._crop_rect = QRectF(0, 0, self.base_image.width(), self.base_image.height())
+            self._cut_strip_rect = QRectF()
         self._update_cursor()
         self.update()
 
@@ -622,82 +818,143 @@ class EditorCanvas(QWidget):
         if 0 <= edit_index < len(self.items) and isinstance(self.items[edit_index], TextNoteItem):
             item = self.items[edit_index]
             init_text = item.text
-            style = item.style
-            bg = item.bg_color
-            border = item.border_color
             fg = item.text_color
             fsize = item.font_size
+            bold = bool(getattr(item, "bold", False))
+            italic = bool(getattr(item, "italic", False))
+            underline = bool(getattr(item, "underline", False))
             self._editing_note_pos = QPointF(*item.pos)
         else:
             init_text = ""
-            style = self.text_style
-            bg = self.text_bg_color
-            border = self.text_border_color
             fg = self.text_color
             fsize = self.text_font_size
+            bold = self.text_bold
+            italic = self.text_italic
+            underline = self.text_underline
 
         ed = InlineTextEditor(self)
         ed.setPlainText(init_text)
-        ed.setPlaceholderText("글 입력 (Enter: 확정, Shift+Enter: 줄바꿈)")
-        radius = "0px" if style == "rect" else ("8px" if style in ("rounded", "callout") else "4px")
-        bg_css = "rgba(255,255,255,220)" if style == "plain" else bg
-        border_css = f"2px dashed {border}" if style == "plain" else f"2px solid {border}"
-        ed.setStyleSheet(
-            f"""
-            QPlainTextEdit {{
-                background-color: {bg_css};
-                color: {fg};
-                border: {border_css};
-                border-radius: {radius};
-                padding: 4px 8px;
-                font-family: "Malgun Gothic", "Segoe UI";
-                font-size: {max(10, int(round(fsize * self.zoom)))}pt;
-                font-weight: bold;
-            }}
-            """
-        )
+        ed.setPlaceholderText("글자 입력 (바깥 클릭 또는 Ctrl+Enter로 확정)")
+
+        bar = TextMiniToolbar(self, fsize, fg, bold, italic, underline)
+        bar.format_changed.connect(self._apply_inline_text_format)
+
+        self._inline_editor = ed
+        self._text_mini_bar = bar
+
+        self._apply_inline_text_format()
+
         wpt = self._image_to_widget(self._editing_note_pos)
-        ed.setGeometry(int(wpt.x()), int(wpt.y()), max(210, int(220 * self.zoom)), max(44, int(48 * self.zoom)))
+        ex = max(8, int(wpt.x()))
+        ey = max(48, int(wpt.y()))
+        ed.setGeometry(ex, ey, max(200, int(220 * self.zoom)), max(44, int(52 * self.zoom)))
         ed.textChanged.connect(self._resize_inline_editor)
         ed.commit_requested.connect(self._commit_inline_editor)
         ed.cancel_requested.connect(self._cancel_inline_editor)
+
+        bar.move(ex, max(4, ey - bar.height() - 8))
+        bar.show()
+        bar.raise_()
         ed.show()
+        ed.raise_()
         ed.setFocus()
-        ed.selectAll()
-        self._inline_editor = ed
+        if init_text:
+            ed.selectAll()
         self._resize_inline_editor()
+
+    def _apply_inline_text_format(self):
+        if self._inline_editor is None or self._text_mini_bar is None:
+            return
+        fsize, fg, bold, italic, underline = self._text_mini_bar.get_values()
+        self.text_font_size = fsize
+        self.text_color = fg
+        self.text_bold = bold
+        self.text_italic = italic
+        self.text_underline = underline
+
+        font = QFont("Malgun Gothic", max(8, int(round(fsize * self.zoom))))
+        font.setBold(bold)
+        font.setItalic(italic)
+        font.setUnderline(underline)
+        self._inline_editor.setFont(font)
+
+        weight_css = "bold" if bold else "normal"
+        italic_css = "italic" if italic else "normal"
+        deco_css = "underline" if underline else "none"
+        self._inline_editor.setStyleSheet(
+            f"""
+            QPlainTextEdit {{
+                background-color: rgba(255, 255, 255, 210);
+                color: {fg};
+                border: 1.5px solid #1F2328;
+                border-radius: 0px;
+                padding: 4px 6px;
+                font-family: "Malgun Gothic", "Segoe UI";
+                font-size: {max(8, int(round(fsize * self.zoom)))}pt;
+                font-weight: {weight_css};
+                font-style: {italic_css};
+                text-decoration: {deco_css};
+            }}
+            """
+        )
+        self._resize_inline_editor()
+        self._inline_editor.setFocus()
 
     def _resize_inline_editor(self):
         if self._inline_editor is None:
             return
         ed = self._inline_editor
-        txt = ed.toPlainText() or "글 입력 (Enter: 확정)"
+        txt = ed.toPlainText() or "글자 입력"
         fm = QFontMetricsF(ed.font())
         lines = txt.split("\n")
         max_w = max(fm.horizontalAdvance(line) for line in lines)
-        w = max(180, int(max_w) + 38)
-        h = max(42, int(fm.height() * len(lines)) + 24)
+        w = max(180, int(max_w) + 34)
+        h = max(44, int(fm.height() * max(1, len(lines))) + 22)
         ed.resize(w, h)
+        if self._text_mini_bar is not None:
+            bx = max(4, min(ed.x(), max(4, self.width() - self._text_mini_bar.width() - 4)))
+            by = max(4, ed.y() - self._text_mini_bar.height() - 8)
+            self._text_mini_bar.move(bx, by)
 
     def _commit_inline_editor(self):
         if self._inline_editor is None:
             return
         ed = self._inline_editor
+        bar = self._text_mini_bar
         self._inline_editor = None
-        txt = ed.toPlainText().strip()
+        self._text_mini_bar = None
+
+        if bar is not None:
+            fsize, fg, bold, italic, underline = bar.get_values()
+            self.text_font_size = fsize
+            self.text_color = fg
+            self.text_bold = bold
+            self.text_italic = italic
+            self.text_underline = underline
+            bar.hide()
+            bar.deleteLater()
+
+        txt = ed.toPlainText().rstrip("\n")
         edit_idx = self._editing_note_index
         pos = self._editing_note_pos
         self._editing_note_index = -1
         ed.hide()
         ed.deleteLater()
 
-        if not txt:
+        if not txt.strip():
             self.update()
             return
 
         if 0 <= edit_idx < len(self.items) and isinstance(self.items[edit_idx], TextNoteItem):
             self._push_undo()
-            self.items[edit_idx].text = txt
+            item = self.items[edit_idx]
+            item.text = txt
+            item.text_color = self.text_color
+            item.font_size = self.text_font_size
+            item.bold = self.text_bold
+            item.italic = self.text_italic
+            item.underline = self.text_underline
+            item.style = "plain"
             self._selected_index = edit_idx
         else:
             self._push_undo()
@@ -705,12 +962,15 @@ class EditorCanvas(QWidget):
                 TextNoteItem(
                     text=txt,
                     pos=(pos.x(), pos.y()),
-                    bg_color=self.text_bg_color,
-                    border_color=self.text_border_color,
+                    bg_color="#FFFFFF",
+                    border_color="#1F2328",
                     text_color=self.text_color,
                     font_size=self.text_font_size,
-                    style=self.text_style,
-                    is_callout=(self.text_style == "callout"),
+                    style="plain",
+                    is_callout=False,
+                    bold=self.text_bold,
+                    italic=self.text_italic,
+                    underline=self.text_underline,
                 )
             )
             self._selected_index = len(self.items) - 1
@@ -720,8 +980,13 @@ class EditorCanvas(QWidget):
         if self._inline_editor is None:
             return
         ed = self._inline_editor
+        bar = self._text_mini_bar
         self._inline_editor = None
+        self._text_mini_bar = None
         self._editing_note_index = -1
+        if bar is not None:
+            bar.hide()
+            bar.deleteLater()
         ed.hide()
         ed.deleteLater()
         self.update()
@@ -729,7 +994,42 @@ class EditorCanvas(QWidget):
     def apply_crop(self) -> bool:
         if not self.has_image():
             return False
-        img_rect = QRectF(0, 0, self.base_image.width(), self.base_image.height())
+        img_w = self.base_image.width()
+        img_h = self.base_image.height()
+        img_rect = QRectF(0, 0, img_w, img_h)
+
+        if self.crop_mode == "cut_strip":
+            cut = self._cut_strip_rect.normalized().intersected(img_rect).toAlignedRect()
+            if cut.height() < 5:
+                return False
+            y1 = max(0, min(img_h, cut.top()))
+            y2 = max(0, min(img_h, cut.bottom() + 1))
+            new_h = y1 + (img_h - y2)
+            if new_h < 5:
+                return False
+            self._push_undo()
+            merged = self.render_final_image()
+            result = QImage(img_w, new_h, QImage.Format.Format_ARGB32)
+            result.fill(QColor("#FFFFFF"))
+            p = QPainter(result)
+            if y1 > 0:
+                p.drawImage(0, 0, merged.copy(0, 0, img_w, y1))
+            if img_h - y2 > 0:
+                p.drawImage(0, y1, merged.copy(0, y2, img_w, img_h - y2))
+            p.end()
+            self.base_image = result
+            self.items = []
+            self._selected_index = -1
+            self.ocr_data = None
+            self.ocr_selected_words.clear()
+            self._crop_rect = QRectF(0, 0, self.base_image.width(), self.base_image.height())
+            self._cut_strip_rect = QRectF()
+            self._update_canvas_size()
+            self._emit_stamps()
+            self.state_changed.emit()
+            self.update()
+            return True
+
         crop = self._crop_rect.normalized().intersected(img_rect).toAlignedRect()
         if crop.width() < 5 or crop.height() < 5:
             return False
@@ -741,6 +1041,7 @@ class EditorCanvas(QWidget):
         self.ocr_data = None
         self.ocr_selected_words.clear()
         self._crop_rect = QRectF(0, 0, self.base_image.width(), self.base_image.height())
+        self._cut_strip_rect = QRectF()
         self._update_canvas_size()
         self._emit_stamps()
         self.state_changed.emit()
@@ -750,7 +1051,8 @@ class EditorCanvas(QWidget):
     def cancel_crop(self):
         if self.has_image():
             self._crop_rect = QRectF(0, 0, self.base_image.width(), self.base_image.height())
-        self.set_tool("pen")
+        self._cut_strip_rect = QRectF()
+        self.set_tool("none")
 
     # --- OCR 관련 ---
     def set_ocr_data(self, data: dict):
@@ -949,12 +1251,29 @@ class EditorCanvas(QWidget):
     def mousePressEvent(self, event):
         if not self.has_image() or event.button() != Qt.MouseButton.LeftButton:
             return
+        if self._inline_editor is not None:
+            self._commit_inline_editor()
+            return
         img_pt = self._widget_to_image(event.position())
 
         if self.ruler_visible and self._is_inside_ruler(img_pt):
             self._dragging_ruler = True
             self._ruler_drag_offset = img_pt - self.ruler_center
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
+            return
+
+        if self.tool == "none":
+            # 도구 미지정 상태: 기존 도형/번호/텍스트 클릭 선택 및 이동만 허용 (실수로 펜 선 그려짐 방지!)
+            for idx in range(len(self.items) - 1, -1, -1):
+                if isinstance(self.items[idx], (ShapeItem, NumberStampItem, TextNoteItem)) and _hit_test_item(self.items[idx], img_pt):
+                    self._selected_index = idx
+                    self._moving_item = True
+                    self._move_last_pt = img_pt
+                    self._push_undo()
+                    self.update()
+                    return
+            self._selected_index = -1
+            self.update()
             return
 
         if self.tool == "eyedropper":
@@ -965,6 +1284,13 @@ class EditorCanvas(QWidget):
             return
 
         if self.tool == "crop":
+            if self.crop_mode == "cut_strip":
+                y = max(0.0, min(float(self.base_image.height()), img_pt.y()))
+                self._crop_handle = "cut_strip"
+                self._crop_drag_start = QPointF(0.0, y)
+                self._cut_strip_rect = QRectF(0.0, y, float(self.base_image.width()), 0.0)
+                self.update()
+                return
             self._crop_handle = self._crop_handle_at(img_pt)
             self._crop_drag_start = img_pt
             self._crop_orig_rect = QRectF(self._crop_rect)
@@ -1087,6 +1413,12 @@ class EditorCanvas(QWidget):
             return
 
         if self.tool == "crop" and self._crop_handle:
+            if self._crop_handle == "cut_strip":
+                y1 = self._crop_drag_start.y()
+                y2 = max(0.0, min(float(self.base_image.height()), img_pt.y()))
+                self._cut_strip_rect = QRectF(0.0, min(y1, y2), float(self.base_image.width()), abs(y2 - y1))
+                self.update()
+                return
             self._update_crop_rect(img_pt)
             self.update()
             return
@@ -1255,30 +1587,45 @@ class EditorCanvas(QWidget):
                 painter.setPen(QPen(QColor("#0078D4"), 1.5 / self.zoom))
                 painter.drawRect(self._ocr_drag_rect)
 
-        # 자르기(Crop) 오버레이
+        # 자르기(Crop) / 불필요 구간 삭제(cut_strip) 오버레이
         if self.tool == "crop":
             full_r = QRectF(0, 0, self.base_image.width(), self.base_image.height())
-            crop_r = self._crop_rect.normalized()
-            mask = QPainterPath()
-            mask.addRect(full_r)
-            mask.addRect(crop_r)
-            mask.setFillRule(Qt.FillRule.OddEvenFill)
-            painter.fillPath(mask, QColor(0, 0, 0, 130))
+            if self.crop_mode == "cut_strip":
+                cut_r = self._cut_strip_rect.normalized()
+                if cut_r.height() >= 2:
+                    painter.fillRect(cut_r, QColor(232, 17, 35, 95))
+                    painter.setPen(QPen(QColor("#E81123"), 2.0 / self.zoom, Qt.PenStyle.DashLine))
+                    painter.setBrush(Qt.BrushStyle.NoBrush)
+                    painter.drawRect(cut_r)
+                    painter.setPen(QColor("#FFFFFF"))
+                    painter.setFont(QFont("Malgun Gothic", max(9, int(round(12 / self.zoom))), QFont.Weight.Bold))
+                    painter.drawText(
+                        cut_r,
+                        Qt.AlignmentFlag.AlignCenter,
+                        f"🗑 삭제할 구간 ({int(round(cut_r.height()))}px) — 상단 [삭제 적용] 클릭 또는 Enter",
+                    )
+            else:
+                crop_r = self._crop_rect.normalized()
+                mask = QPainterPath()
+                mask.addRect(full_r)
+                mask.addRect(crop_r)
+                mask.setFillRule(Qt.FillRule.OddEvenFill)
+                painter.fillPath(mask, QColor(0, 0, 0, 130))
 
-            painter.setPen(QPen(QColor("#FFFFFF"), 2.0 / self.zoom))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawRect(crop_r)
+                painter.setPen(QPen(QColor("#FFFFFF"), 2.0 / self.zoom))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawRect(crop_r)
 
-            hs = 9.0 / self.zoom
-            painter.setBrush(QColor("#0078D4"))
-            painter.setPen(QPen(QColor("#FFFFFF"), 1.5 / self.zoom))
-            pts = [
-                crop_r.topLeft(), crop_r.topRight(), crop_r.bottomLeft(), crop_r.bottomRight(),
-                QPointF(crop_r.center().x(), crop_r.top()), QPointF(crop_r.center().x(), crop_r.bottom()),
-                QPointF(crop_r.left(), crop_r.center().y()), QPointF(crop_r.right(), crop_r.center().y()),
-            ]
-            for pt in pts:
-                painter.drawRect(QRectF(pt.x() - hs / 2, pt.y() - hs / 2, hs, hs))
+                hs = 9.0 / self.zoom
+                painter.setBrush(QColor("#0078D4"))
+                painter.setPen(QPen(QColor("#FFFFFF"), 1.5 / self.zoom))
+                pts = [
+                    crop_r.topLeft(), crop_r.topRight(), crop_r.bottomLeft(), crop_r.bottomRight(),
+                    QPointF(crop_r.center().x(), crop_r.top()), QPointF(crop_r.center().x(), crop_r.bottom()),
+                    QPointF(crop_r.left(), crop_r.center().y()), QPointF(crop_r.right(), crop_r.center().y()),
+                ]
+                for pt in pts:
+                    painter.drawRect(QRectF(pt.x() - hs / 2, pt.y() - hs / 2, hs, hs))
 
         if self.ruler_visible:
             self._paint_ruler(painter)

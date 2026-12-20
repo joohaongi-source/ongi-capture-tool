@@ -67,17 +67,18 @@ class WinHotkeyFilter(QAbstractNativeEventFilter):
 
 
 def create_app_icon() -> QIcon:
-    """온기(ONGI) 공식 아이콘(ongi-icon.ico)을 로드합니다. 파일이 없으면 기본 아이콘을 생성합니다."""
+    """온기 캡처 도구 전용 아이콘(ongi-capture-icon.ico)을 로드합니다."""
     base_dir = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
-    ico_path = os.path.join(base_dir, "ongi-icon.ico")
-    if os.path.exists(ico_path):
-        return QIcon(ico_path)
+    for name in ("ongi-capture-icon.ico", "ongi-icon.ico"):
+        ico_path = os.path.join(base_dir, name)
+        if os.path.exists(ico_path):
+            return QIcon(ico_path)
 
     pix = QPixmap(64, 64)
     pix.fill(Qt.GlobalColor.transparent)
     p = QPainter(pix)
     p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-    p.setBrush(QColor("#E86A33"))
+    p.setBrush(QColor("#0EA5E9"))
     p.setPen(Qt.PenStyle.NoPen)
     p.drawRoundedRect(4, 4, 56, 56, 14, 14)
     p.end()
@@ -101,8 +102,8 @@ def main():
     win = SnippingMainWindow()
     win.setWindowIcon(icon)
 
-    # 전역 단축키 등록 (풀다운 메뉴 캡처를 위해 즉시 화면 캡처 모드 사용)
-    hk_filter = WinHotkeyFilter(lambda: win.start_capture_flow(immediate=True))
+    # 전역 단축키 등록 (우클릭·좌클릭 메뉴 캡처 F9 통일 — 즉시 화면 고정 후 드래그 캡처)
+    hk_filter = WinHotkeyFilter(lambda: win.start_capture_flow(immediate=True, adjust=False))
     app.installNativeEventFilter(hk_filter)
     register_global_hotkey(win.settings.get("hotkey", "F9"))
     win.hotkey_updated.connect(register_global_hotkey)

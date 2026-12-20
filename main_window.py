@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMenu,
     QMessageBox,
+    QPlainTextEdit,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -51,7 +52,7 @@ from i18n import LANGUAGES, get_help_html, tr
 from icons import make_svg_icon
 from ocr_engine import run_windows_ocr
 from recorder import ScreenRecorderController
-from scroll_capture import ScrollCaptureController
+from scroll_capture import MouseMenuCaptureWaiter, MultiCaptureStitchBar, ScrollCaptureController
 from settings import load_settings, save_settings
 from themes import THEMES, get_theme
 
@@ -120,6 +121,8 @@ class FlowLayout(QLayout):
         eff = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
         x = eff.x()
         y = eff.y()
+        rows: list[tuple[int, int, list[tuple[int, object, QSize]]]] = []
+        current_row: list[tuple[int, object, QSize]] = []
         line_h = 0
 
         for item in self._items:
@@ -129,14 +132,25 @@ class FlowLayout(QLayout):
             hint = item.sizeHint()
             next_x = x + hint.width() + self._h_space
             if next_x - self._h_space > eff.right() + 1 and line_h > 0:
+                rows.append((y, line_h, current_row))
+                current_row = []
                 x = eff.x()
                 y = y + line_h + self._v_space
                 next_x = x + hint.width() + self._h_space
                 line_h = 0
-            if not test_only:
-                item.setGeometry(QRect(QPoint(x, y), hint))
+            current_row.append((x, item, hint))
             x = next_x
             line_h = max(line_h, hint.height())
+
+        if current_row:
+            rows.append((y, line_h, current_row))
+
+        if not test_only:
+            for row_y, row_h, items_in_row in rows:
+                for ix, item, hint in items_in_row:
+                    # 모든 아이콘이 위아래로 어긋나지 않도록 행의 세로 중앙에 정확히 정렬
+                    centered_y = row_y + (row_h - hint.height()) // 2
+                    item.setGeometry(QRect(QPoint(ix, centered_y), hint))
 
         return y + line_h - rect.y() + m.bottom()
 
@@ -367,8 +381,13 @@ class SnippingMainWindow(QMainWindow):
         self.countdown: CountdownOverlay | None = None
         self.recorder: ScreenRecorderController | None = None
         self.scroll_controller: ScrollCaptureController | None = None
+        self.stitch_bar: MultiCaptureStitchBar | None = None
+        self.mouse_waiter: MouseMenuCaptureWaiter | None = None
+        self._stitch_frames: list[QImage] = []
+        self._stitch_session_active: bool = False
         self.ocr_worker: OcrWorker | None = None
         self.last_video_path: str = ""
+        self._pending_append_capture: bool = False
 
         self.setWindowTitle(tr(self.lang, "app_title"))
         self.setMinimumSize(440, 280)
@@ -394,7 +413,10 @@ class SnippingMainWindow(QMainWindow):
     def _refresh_icons(self, color: str):
         """현재 테마 색상에 맞춰 모든 툴바 SVG 아이콘을 선명하게 업데이트합니다."""
         icon_map = [
-            (self.btn_precision, "precision", 17),
+            (self.btn_new, "new_capture", 20),
+            (self.btn_scroll, "scroll_capture", 19),
+            (self.btn_stitch, "stitch_capture", 19),
+            (self.btn_mouse_menu, "mouse_menu", 19),
             (self.btn_photo_mode, "camera", 19),
             (self.btn_video_mode, "video", 19),
             (self.btn_capture_mode, "region", 19),
@@ -427,13 +449,14 @@ class SnippingMainWindow(QMainWindow):
 
     def _apply_language(self, lang: str):
         self.lang = lang
-        self.btn_new.setText(tr(lang, "new_capture"))
+        self.btn_new.setText("")
         self.btn_new.setToolTip(tr(lang, "new_capture_tip"))
-        self.btn_precision.setText(" " + tr(lang, "precision_menu").replace("🎯 ", ""))
-        self.btn_precision.setToolTip(
-            tr(lang, "precision_menu_tip", hk=self.settings.get("hotkey", "F9"))
-        )
-        self._build_precision_menu()
+        self.btn_scroll.setText("")
+        self.btn_scroll.setToolTip(tr(lang, "scroll_btn_tip"))
+        self.btn_stitch.setText("")
+        self.btn_stitch.setToolTip(tr(lang, "stitch_btn_tip"))
+        self.btn_mouse_menu.setText("")
+        self.btn_mouse_menu.setToolTip(tr(lang, "mouse_menu_tip", hk=self.settings.get("hotkey", "F9")))
         self._build_capture_mode_menu()
         self._build_delay_menu()
         self._build_more_menu()
@@ -589,43 +612,59 @@ class SnippingMainWindow(QMainWindow):
         toolbar.setObjectName("TopToolbar")
         tb_layout = FlowLayout(toolbar, margin=10, h_spacing=6, v_spacing=6)
 
-        # + 새 캡처 (드래그 즉시 캡처)
-        self.btn_new = QPushButton("＋ 새 캡처")
+        # 새 캡처 아이콘 (언제나 사각형 드래그 캡처로 고정!)
+        self.btn_new = QPushButton("")
         self.btn_new.setObjectName("NewCaptureBtn")
-        self.btn_new.setMinimumHeight(34)
-        self.btn_new.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        self.btn_new.setToolTip("드래그 후 즉시 캡처 (Ctrl+N)")
-        self.btn_new.clicked.connect(lambda: self.start_capture_flow(immediate=False, adjust=False))
+        self.btn_new.setFixedSize(36, 36)
+        self.btn_new.setStyleSheet("padding: 0px; min-height: 0px;")
+        self.btn_new.setToolTip("새 캡처 (Ctrl+N)")
+        self.btn_new.clicked.connect(lambda: self.start_capture_flow(immediate=False, adjust=False, override_mode="rect"))
         tb_layout.addWidget(self.btn_new)
 
-        # 특수캡처 전용 드롭다운 버튼
-        self.btn_precision = QToolButton()
-        self.btn_precision.setObjectName("PrecisionBtn")
-        self.btn_precision.setMinimumHeight(34)
-        self.btn_precision.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        self.btn_precision.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self.btn_precision.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self._build_precision_menu()
-        tb_layout.addWidget(self.btn_precision)
+        # 스크롤 캡처 아이콘 (풀다운 없음, 단독)
+        self.btn_scroll = QPushButton("")
+        self.btn_scroll.setObjectName("ScrollCaptureBtn")
+        self.btn_scroll.setFixedSize(36, 36)
+        self.btn_scroll.setToolTip("스크롤 캡처")
+        self.btn_scroll.clicked.connect(lambda: self.start_capture_flow(immediate=False, adjust=False, override_mode="scroll"))
+        tb_layout.addWidget(self.btn_scroll)
 
-        # 사진 / 동영상 녹화 토글 (아이콘 전용)
+        # 캡처+캡처 합치기 아이콘 (풀다운 없음, 단독)
+        self.btn_stitch = QPushButton("")
+        self.btn_stitch.setObjectName("StitchCaptureBtn")
+        self.btn_stitch.setFixedSize(36, 36)
+        self.btn_stitch.setToolTip("캡처+캡처 합치기")
+        self.btn_stitch.clicked.connect(self._start_append_capture)
+        tb_layout.addWidget(self.btn_stitch)
+
+        # 우클릭·좌클릭 메뉴 캡처 아이콘 (누른 뒤 원하는 곳에서 우/좌클릭 시 즉시 캡처)
+        self.btn_mouse_menu = QPushButton("")
+        self.btn_mouse_menu.setObjectName("MouseMenuBtn")
+        self.btn_mouse_menu.setFixedSize(36, 36)
+        self.btn_mouse_menu.setToolTip("우/좌클릭(F9)")
+        self.btn_mouse_menu.clicked.connect(self._start_mouse_menu_capture)
+        tb_layout.addWidget(self.btn_mouse_menu)
+
+        # 사진 / 동영상 녹화 토글 (하단 잘림 없이 36px 통일)
         mode_group = QFrame(self)
         mode_group.setObjectName("ModeToggleGroup")
-        mode_group.setFixedHeight(34)
+        mode_group.setFixedHeight(36)
         mg_layout = QHBoxLayout(mode_group)
-        mg_layout.setContentsMargins(2, 2, 2, 2)
+        mg_layout.setContentsMargins(3, 3, 3, 3)
         mg_layout.setSpacing(2)
 
         self.btn_photo_mode = QPushButton("")
-        self.btn_photo_mode.setFixedSize(34, 28)
-        self.btn_photo_mode.setToolTip("화면 캡처 (사진)")
+        self.btn_photo_mode.setFixedSize(34, 30)
+        self.btn_photo_mode.setStyleSheet("padding: 0px; min-height: 0px;")
+        self.btn_photo_mode.setToolTip("사진 캡처")
         self.btn_photo_mode.setCheckable(True)
         self.btn_photo_mode.setChecked(True)
         self.btn_photo_mode.clicked.connect(lambda: self._set_media_mode("photo"))
 
         self.btn_video_mode = QPushButton("")
-        self.btn_video_mode.setFixedSize(34, 28)
-        self.btn_video_mode.setToolTip("화면 녹화 (동영상)")
+        self.btn_video_mode.setFixedSize(34, 30)
+        self.btn_video_mode.setStyleSheet("padding: 0px; min-height: 0px;")
+        self.btn_video_mode.setToolTip("동영상 녹화")
         self.btn_video_mode.setCheckable(True)
         self.btn_video_mode.clicked.connect(lambda: self._set_media_mode("video"))
 
@@ -633,41 +672,53 @@ class SnippingMainWindow(QMainWindow):
         mg_layout.addWidget(self.btn_video_mode)
         tb_layout.addWidget(mode_group)
 
-        # 캡처 영역 모드 드롭다운 (아이콘 전용)
+        # 캡처 영역 모드 드롭다운 (36px 통일)
         self.btn_capture_mode = QToolButton()
-        self.btn_capture_mode.setFixedSize(40, 34)
+        self.btn_capture_mode.setFixedSize(44, 36)
         self.btn_capture_mode.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.btn_capture_mode.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         self._build_capture_mode_menu()
         tb_layout.addWidget(self.btn_capture_mode)
 
-        # 지연 시간 드롭다운 (아이콘 전용)
+        # 지연 시간 드롭다운 (36px 통일)
         self.btn_delay = QToolButton()
-        self.btn_delay.setFixedSize(40, 34)
+        self.btn_delay.setFixedSize(44, 36)
         self.btn_delay.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.btn_delay.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         self._build_delay_menu()
         tb_layout.addWidget(self.btn_delay)
 
-        # --- 중앙 편집 도구 그룹 (이미지 캡처 후 활성화, 아이콘 간격 고정) ---
+        # --- 중앙 편집 도구 그룹 (모든 버튼 36px 동일 높이로 한 줄 정렬) ---
         self.edit_tools_container = QWidget(self)
+        self.edit_tools_container.setFixedHeight(36)
         et_layout = QHBoxLayout(self.edit_tools_container)
-        et_layout.setContentsMargins(6, 0, 6, 0)
+        et_layout.setContentsMargins(4, 0, 4, 0)
         et_layout.setSpacing(6)
 
+        split_btn_qss = (
+            "QToolButton { padding: 2px 15px 2px 4px; min-height: 24px; } "
+            "QToolButton::menu-button { width: 15px; border: none; background: transparent; }"
+        )
+
         self.pen_menu = self._build_stroke_menu("pen")
-        self.btn_pen = QPushButton("")
-        self.btn_pen.setFixedSize(36, 34)
+        self.btn_pen = QToolButton()
+        self.btn_pen.setFixedSize(46, 36)
         self.btn_pen.setCheckable(True)
-        self.btn_pen.setToolTip("클릭: 볼펜 선택 / 다시 클릭: 색상·굵기 팝업")
+        self.btn_pen.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        self.btn_pen.setMenu(self.pen_menu)
+        self.btn_pen.setStyleSheet(split_btn_qss)
+        self.btn_pen.setToolTip("볼펜 (∨ 클릭 시 색상·굵기)")
         self.btn_pen.clicked.connect(lambda: self._on_popup_tool_clicked("pen", self.btn_pen, self.pen_menu))
         et_layout.addWidget(self.btn_pen)
 
         self.highlighter_menu = self._build_stroke_menu("highlighter")
-        self.btn_highlighter = QPushButton("")
-        self.btn_highlighter.setFixedSize(36, 34)
+        self.btn_highlighter = QToolButton()
+        self.btn_highlighter.setFixedSize(46, 36)
         self.btn_highlighter.setCheckable(True)
-        self.btn_highlighter.setToolTip("클릭: 형광펜 선택 / 다시 클릭: 색상·굵기 팝업")
+        self.btn_highlighter.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        self.btn_highlighter.setMenu(self.highlighter_menu)
+        self.btn_highlighter.setStyleSheet(split_btn_qss)
+        self.btn_highlighter.setToolTip("형광펜 (∨ 클릭 시 색상·굵기)")
         self.btn_highlighter.clicked.connect(lambda: self._on_popup_tool_clicked("highlighter", self.btn_highlighter, self.highlighter_menu))
         et_layout.addWidget(self.btn_highlighter)
 
@@ -676,28 +727,28 @@ class SnippingMainWindow(QMainWindow):
         act_clear_ink.triggered.connect(lambda: self.canvas.clear_all_ink())
         self.eraser_menu.addAction(act_clear_ink)
         self.btn_eraser = QPushButton("")
-        self.btn_eraser.setFixedSize(36, 34)
+        self.btn_eraser.setFixedSize(36, 36)
         self.btn_eraser.setCheckable(True)
-        self.btn_eraser.setToolTip("클릭: 지우개 선택 / 다시 클릭: 모든 잉크 지우기")
+        self.btn_eraser.setToolTip("지우개 (다시 클릭: 모두 지우기)")
         self.btn_eraser.clicked.connect(lambda: self._on_popup_tool_clicked("eraser", self.btn_eraser, self.eraser_menu))
         et_layout.addWidget(self.btn_eraser)
 
         self.btn_shape = QPushButton("")
-        self.btn_shape.setFixedSize(36, 34)
+        self.btn_shape.setFixedSize(36, 36)
         self.btn_shape.setCheckable(True)
         self.btn_shape.clicked.connect(lambda: self._select_tool("shape"))
         et_layout.addWidget(self.btn_shape)
 
         self.btn_crop = QPushButton("")
-        self.btn_crop.setFixedSize(36, 34)
+        self.btn_crop.setFixedSize(36, 36)
         self.btn_crop.setCheckable(True)
         self.btn_crop.clicked.connect(lambda: self._select_tool("crop"))
         et_layout.addWidget(self.btn_crop)
 
         self.btn_ocr = QPushButton("")
-        self.btn_ocr.setFixedSize(36, 34)
+        self.btn_ocr.setFixedSize(36, 36)
         self.btn_ocr.setCheckable(True)
-        self.btn_ocr.setToolTip("이미지 속 글자 추출 및 개인정보 가리기 (OCR)")
+        self.btn_ocr.setToolTip("텍스트 추출 (OCR)")
         self.btn_ocr.clicked.connect(self._toggle_ocr_mode)
         et_layout.addWidget(self.btn_ocr)
 
@@ -709,47 +760,47 @@ class SnippingMainWindow(QMainWindow):
 
         self.btn_undo = QPushButton("")
         self.btn_undo.setObjectName("UndoRedoBtn")
-        self.btn_undo.setFixedSize(36, 34)
+        self.btn_undo.setFixedSize(36, 36)
         self.btn_undo.setToolTip("실행 취소 (Ctrl+Z)")
         self.btn_undo.clicked.connect(lambda: self.canvas.undo())
         et_layout.addWidget(self.btn_undo)
 
         self.btn_redo = QPushButton("")
         self.btn_redo.setObjectName("UndoRedoBtn")
-        self.btn_redo.setFixedSize(36, 34)
+        self.btn_redo.setFixedSize(36, 36)
         self.btn_redo.setToolTip("다시 실행 (Ctrl+Y)")
         self.btn_redo.clicked.connect(lambda: self.canvas.redo())
         et_layout.addWidget(self.btn_redo)
 
         tb_layout.addWidget(self.edit_tools_container)
 
-        # --- 우측 액션 버튼들 (간격 고정) ---
+        # --- 우측 액션 버튼들 (36px 동일 높이) ---
         self.btn_paint = QPushButton("")
-        self.btn_paint.setFixedSize(36, 34)
+        self.btn_paint.setFixedSize(36, 36)
         self.btn_paint.setToolTip("그림판(mspaint)에서 편집")
         self.btn_paint.clicked.connect(self._open_in_paint)
         tb_layout.addWidget(self.btn_paint)
 
         self.btn_save = QPushButton("")
-        self.btn_save.setFixedSize(36, 34)
-        self.btn_save.setToolTip("다른 이름으로 저장 (Ctrl+S)")
+        self.btn_save.setFixedSize(36, 36)
+        self.btn_save.setToolTip("저장 (Ctrl+S)")
         self.btn_save.clicked.connect(self.save_image_dialog)
         tb_layout.addWidget(self.btn_save)
 
         self.btn_copy = QPushButton("")
-        self.btn_copy.setFixedSize(36, 34)
-        self.btn_copy.setToolTip("클립보드에 복사 (Ctrl+C)")
+        self.btn_copy.setFixedSize(36, 36)
+        self.btn_copy.setToolTip("복사 (Ctrl+C)")
         self.btn_copy.clicked.connect(self.copy_to_clipboard)
         tb_layout.addWidget(self.btn_copy)
 
         self.btn_help = QPushButton("")
-        self.btn_help.setFixedSize(36, 34)
-        self.btn_help.setToolTip("사용 설명서 열기 (F1)")
+        self.btn_help.setFixedSize(36, 36)
+        self.btn_help.setToolTip("도움말 (F1)")
         self.btn_help.clicked.connect(self.open_help_dialog)
         tb_layout.addWidget(self.btn_help)
 
         self.btn_more = QToolButton()
-        self.btn_more.setFixedSize(38, 34)
+        self.btn_more.setFixedSize(44, 36)
         self.btn_more.setToolTip("더 보기")
         self.btn_more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self._build_more_menu()
@@ -774,10 +825,10 @@ class SnippingMainWindow(QMainWindow):
         self.btn_stamp.clicked.connect(lambda: self._select_tool("stamp"))
         db_layout.addWidget(self.btn_stamp)
 
-        self.btn_text = QPushButton(" 버튼/메모")
+        self.btn_text = QPushButton(" 텍스트")
         self.btn_text.setCheckable(True)
         self.btn_text.setMinimumHeight(30)
-        self.btn_text.setToolTip("화면 클릭 즉시 글 입력 (사각 버튼 · 둥근 버튼 · 말풍선 · 글자만)")
+        self.btn_text.setToolTip("알캡처 스타일 글쓰기 (화면 클릭 → 크기·색상·B·I·U 미니 바)")
         self.btn_text.clicked.connect(lambda: self._select_tool("text"))
         db_layout.addWidget(self.btn_text)
 
@@ -927,42 +978,101 @@ class SnippingMainWindow(QMainWindow):
         self.status_bar.addWidget(self.lbl_status_info, 1)
         self.status_bar.addPermanentWidget(self.lbl_zoom_status)
 
-    def _build_precision_menu(self):
-        menu = QMenu(self)
-        menu.setToolTipsVisible(True)
-        hk = self.settings.get("hotkey", "F9")
+    def _start_mouse_menu_capture(self):
+        """우클릭·좌클릭 메뉴 캡처: 창을 숨기고 클릭 감지 후 메뉴가 펼쳐진 직후 화면을 고정합니다."""
+        if self.mouse_waiter is not None:
+            return
+        self.hide()
+        self.mouse_waiter = MouseMenuCaptureWaiter()
+        self.mouse_waiter.click_detected.connect(self._on_mouse_menu_clicked)
+        self.mouse_waiter.cancelled.connect(self._on_mouse_menu_cancelled)
+        self.mouse_waiter.start()
 
-        act_adj = QAction(tr(self.lang, "precision_adjust"), self)
-        act_adj.setToolTip(tr(self.lang, "precision_adjust_tip", hk=hk))
-        act_adj.triggered.connect(lambda: self.start_capture_flow(immediate=False, adjust=True, override_mode="rect"))
-        menu.addAction(act_adj)
+    def _on_mouse_menu_clicked(self):
+        self.mouse_waiter = None
+        self.start_capture_flow(immediate=True, adjust=False, override_mode="rect")
 
-        act_dd = QAction(tr(self.lang, "precision_dropdown"), self)
-        act_dd.setToolTip(tr(self.lang, "precision_dropdown_tip", hk=hk))
-        act_dd.triggered.connect(lambda: self.start_capture_flow(immediate=False, adjust=True, override_mode="rect", override_delay=3))
-        menu.addAction(act_dd)
+    def _on_mouse_menu_cancelled(self):
+        self.mouse_waiter = None
+        self.showNormal()
+        self.activateWindow()
+        self._notify("메뉴 캡처가 취소되었습니다.")
 
-        act_sc = QAction(tr(self.lang, "precision_scroll"), self)
-        act_sc.setToolTip(tr(self.lang, "precision_scroll_tip", hk=hk))
-        act_sc.triggered.connect(lambda: self.start_capture_flow(immediate=False, adjust=True, override_mode="scroll"))
-        menu.addAction(act_sc)
-        self.btn_precision.setMenu(menu)
+    def _start_append_capture(self):
+        """캡처 + 캡처 연속 이어 붙이기 (1번 캡처 → 바로 2번 캡처 → 하나로 합치기)"""
+        self._stitch_frames = []
+        self._stitch_session_active = True
+        self._pending_append_capture = False
+        self.start_capture_flow(immediate=False, adjust=False, override_mode="rect")
+
+    def _stitch_take_next(self):
+        if self.stitch_bar is not None:
+            self.stitch_bar.hide()
+        QTimer.singleShot(180, lambda: self.start_capture_flow(immediate=False, adjust=False, override_mode="rect"))
+
+    def _stitch_finish(self):
+        if self.stitch_bar is not None:
+            self.stitch_bar.close()
+            self.stitch_bar = None
+        frames = list(self._stitch_frames)
+        self._stitch_frames = []
+        self._stitch_session_active = False
+        if not frames:
+            self.showNormal()
+            self.activateWindow()
+            return
+        # 모든 캡처를 위→아래로 깔끔하게 1장으로 합치기
+        w = max(f.width() for f in frames)
+        h = sum(f.height() for f in frames)
+        combined = QImage(w, h, QImage.Format.Format_ARGB32)
+        combined.fill(QColor("#FFFFFF"))
+        p = QPainter(combined)
+        y = 0
+        for f in frames:
+            p.drawImage(0, y, f)
+            y += f.height()
+        p.end()
+
+        self.canvas.set_image(combined, reset_history=True)
+        self.content_stack.setCurrentIndex(1)
+        self._update_toolbar_visibility()
+        self._select_tool("none")
+        self.showNormal()
+        self.activateWindow()
+        self.raise_()
+        QTimer.singleShot(30, lambda: self.canvas.set_zoom(1.0))
+        if self.settings.get("auto_copy", True):
+            QGuiApplication.clipboard().setImage(combined)
+        self._notify(f"총 {len(frames)}장 캡처 합치기 완료 ({combined.width()} × {combined.height()})")
+
+    def _stitch_cancel(self):
+        if self.stitch_bar is not None:
+            self.stitch_bar.close()
+            self.stitch_bar = None
+        self._stitch_frames = []
+        self._stitch_session_active = False
+        self.showNormal()
+        self.activateWindow()
+        self._notify("캡처 이어 붙이기가 취소되었습니다.")
 
     def _build_capture_mode_menu(self):
         menu = QMenu(self)
         self.capture_mode_labels = {
             "rect": tr(self.lang, "mode_rect"),
-            "scroll": tr(self.lang, "mode_scroll"),
             "window": tr(self.lang, "mode_window"),
             "fullscreen": tr(self.lang, "mode_fullscreen"),
             "freeform": tr(self.lang, "mode_freeform"),
         }
         for key, text in self.capture_mode_labels.items():
             act = QAction(text, self)
-            act.triggered.connect(lambda _c=False, k=key: self._set_capture_mode(k))
+            act.triggered.connect(lambda _c=False, k=key: self._start_mode_capture(k))
             menu.addAction(act)
         self.btn_capture_mode.setMenu(menu)
-        self._set_capture_mode(self.capture_mode, save=False)
+        self.btn_capture_mode.setToolTip("캡처 방식 선택 (사각형 · 창 · 전체 화면 · 자유형)")
+
+    def _start_mode_capture(self, mode: str):
+        """캡처 방식 메뉴에서 선택하면 새 캡처 기본값을 망가뜨리지 않고 해당 방식으로 즉시 캡처 시작"""
+        self.start_capture_flow(immediate=False, adjust=False, override_mode=mode)
 
     def _build_delay_menu(self):
         menu = QMenu(self)
@@ -1073,16 +1183,43 @@ class SnippingMainWindow(QMainWindow):
         bar.setObjectName("SubToolbar")
         layout = QHBoxLayout(bar)
         layout.setContentsMargins(12, 4, 12, 4)
-        layout.setSpacing(8)
-        layout.addWidget(QLabel("자르기 영역을 조절한 뒤 적용을 누르세요."))
-        btn_ok = QPushButton("✓ 적용")
-        btn_ok.setStyleSheet("background-color: #0078D4; color: white; font-weight: bold;")
-        btn_ok.clicked.connect(self._apply_crop)
+        layout.setSpacing(6)
+
+        self.btn_crop_keep = QPushButton("✂ 남길 영역 자르기")
+        self.btn_crop_keep.setCheckable(True)
+        self.btn_crop_keep.setChecked(True)
+        self.btn_crop_keep.clicked.connect(lambda: self._set_crop_mode("keep"))
+        layout.addWidget(self.btn_crop_keep)
+
+        self.btn_crop_cut = QPushButton("🗑 필요없는 구간 삭제")
+        self.btn_crop_cut.setCheckable(True)
+        self.btn_crop_cut.clicked.connect(lambda: self._set_crop_mode("cut_strip"))
+        layout.addWidget(self.btn_crop_cut)
+
+        self.lbl_crop_hint = QLabel("모서리를 조절한 뒤 적용을 누르세요.")
+        layout.addWidget(self.lbl_crop_hint)
+
+        self.btn_crop_apply = QPushButton("✓ 적용")
+        self.btn_crop_apply.setStyleSheet("background-color: #0078D4; color: white; font-weight: bold;")
+        self.btn_crop_apply.clicked.connect(self._apply_crop)
         btn_cancel = QPushButton("✕ 취소")
         btn_cancel.clicked.connect(self._cancel_crop)
-        layout.addWidget(btn_ok)
+        layout.addWidget(self.btn_crop_apply)
         layout.addWidget(btn_cancel)
         return bar
+
+    def _set_crop_mode(self, mode: str):
+        self.canvas.set_crop_mode(mode)
+        self.btn_crop_keep.setChecked(mode == "keep")
+        self.btn_crop_cut.setChecked(mode == "cut_strip")
+        if mode == "cut_strip":
+            self.lbl_crop_hint.setText("버릴 구간을 위아래로 드래그한 뒤 [삭제 적용]을 누르세요.")
+            self.btn_crop_apply.setText("🗑 삭제 적용")
+            self.btn_crop_apply.setStyleSheet("background-color: #E81123; color: white; font-weight: bold;")
+        else:
+            self.lbl_crop_hint.setText("모서리를 조절한 뒤 적용을 누르세요.")
+            self.btn_crop_apply.setText("✓ 적용")
+            self.btn_crop_apply.setStyleSheet("background-color: #0078D4; color: white; font-weight: bold;")
 
     def _build_ocr_subbar(self) -> QFrame:
         bar = QFrame()
@@ -1357,8 +1494,7 @@ class SnippingMainWindow(QMainWindow):
             self.sub_bar_stack.setCurrentIndex(2)
             self.sub_bar_wrapper.setVisible(True)
         elif tool == "text":
-            self.sub_bar_stack.setCurrentIndex(3)
-            self.sub_bar_wrapper.setVisible(True)
+            self.sub_bar_wrapper.setVisible(False)
         else:
             self.sub_bar_wrapper.setVisible(False)
 
@@ -1442,14 +1578,15 @@ class SnippingMainWindow(QMainWindow):
         save_settings(self.settings)
 
     def _apply_crop(self):
+        was_cut = (self.canvas.crop_mode == "cut_strip")
         if self.canvas.apply_crop():
-            self._select_tool("pen")
+            self._select_tool("none")
             self.canvas.set_zoom(1.0)
-            self._notify("이미지를 잘랐습니다.")
+            self._notify("필요없는 구간을 삭제하고 이어 붙였습니다." if was_cut else "이미지를 잘랐습니다.")
 
     def _cancel_crop(self):
         self.canvas.cancel_crop()
-        self._select_tool("pen")
+        self._select_tool("none")
 
     def _toggle_ruler(self):
         if not self.canvas.has_image():
@@ -1463,7 +1600,7 @@ class SnippingMainWindow(QMainWindow):
         if not self.canvas.has_image():
             return
         if self.canvas.tool == "ocr":
-            self._select_tool("pen")
+            self._select_tool("none")
             return
         self._select_tool("ocr")
         self.lbl_ocr_status.setText("Windows OCR로 글자를 인식하는 중...")
@@ -1550,13 +1687,24 @@ class SnippingMainWindow(QMainWindow):
 
     def _launch_overlay(self):
         for_rec = self.media_mode == "video"
-        mode = self._pending_override_mode or self.capture_mode
+        mode = self._pending_override_mode or "rect"
         self._pending_override_mode = None
+
+        # 전체 화면 캡처는 불필요한 추가 클릭 없이 바로 전체 화면 1장 캡처!
+        if not for_rec and mode == "fullscreen":
+            from capture_overlay import grab_virtual_desktop
+            pix, _vrect, _dpr = grab_virtual_desktop()
+            if not pix.isNull():
+                self._on_image_captured(pix.toImage())
+            else:
+                self._on_capture_cancelled()
+            return
+
         self.overlay = CaptureOverlay(
             mode=mode,
             for_recording=for_rec,
             exclude_hwnd=int(self.winId()),
-            adjust_before_capture=(True if for_rec or mode == "scroll" else self._pending_adjust_mode),
+            adjust_before_capture=(True if for_rec else False),
         )
         self.overlay.image_captured.connect(self._on_image_captured)
         self.overlay.region_selected.connect(self._on_record_region_selected)
@@ -1568,26 +1716,62 @@ class SnippingMainWindow(QMainWindow):
 
     def _on_capture_cancelled(self):
         self.overlay = None
+        self._pending_append_capture = False
+        if self._stitch_session_active:
+            if self._stitch_frames:
+                # 1장 이상 찍은 상태에서 ESC 누르면 플로팅 바 다시 표시
+                if self.stitch_bar is not None:
+                    self.stitch_bar.update_count(len(self._stitch_frames))
+                    self.stitch_bar.show()
+                    self.stitch_bar.activateWindow()
+                return
+            self._stitch_session_active = False
         self.showNormal()
         self.activateWindow()
 
     def _on_image_captured(self, img: QImage):
         self.overlay = None
-        self.canvas.set_image(img, reset_history=True)
+        if self._stitch_session_active:
+            self._stitch_frames.append(img.convertToFormat(QImage.Format.Format_ARGB32))
+            if self.stitch_bar is None:
+                self.stitch_bar = MultiCaptureStitchBar()
+                self.stitch_bar.next_capture_requested.connect(self._stitch_take_next)
+                self.stitch_bar.finish_requested.connect(self._stitch_finish)
+                self.stitch_bar.cancel_requested.connect(self._stitch_cancel)
+            self.stitch_bar.update_count(len(self._stitch_frames))
+            self.stitch_bar.show()
+            self.stitch_bar.raise_()
+            self.stitch_bar.activateWindow()
+            return
+
+        is_append = self._pending_append_capture and self.canvas.has_image()
+        self._pending_append_capture = False
+
+        if is_append:
+            self.canvas.append_image_below(img)
+            final_img = self.canvas.render_final_image()
+        else:
+            self.canvas.set_image(img, reset_history=True)
+            final_img = img
+
         self.content_stack.setCurrentIndex(1)
         self._update_toolbar_visibility()
-        self._select_tool("pen")
+        self._select_tool("none")
         self.showNormal()
         self.activateWindow()
         self.raise_()
         QTimer.singleShot(30, lambda: self.canvas.set_zoom(1.0))
 
-        msgs = [f"캡처 완료 ({img.width()} × {img.height()})"]
+        msgs = [
+            f"캡처 이어 붙이기 완료 ({final_img.width()} × {final_img.height()})"
+            if is_append
+            else f"캡처 완료 ({final_img.width()} × {final_img.height()})"
+        ]
         if self.settings.get("auto_copy", True):
-            QGuiApplication.clipboard().setImage(img)
+            QGuiApplication.clipboard().setImage(final_img)
             msgs.append("클립보드 복사됨")
         if self.settings.get("auto_save", False):
-            path = self._auto_save_image(img)
+            path = self._auto_save_image(final_img)
             if path:
                 msgs.append(f"자동 저장됨: {os.path.basename(path)}")
         self._notify(" · ".join(msgs))
@@ -1705,7 +1889,7 @@ class SnippingMainWindow(QMainWindow):
         self.canvas.set_image(img, reset_history=True)
         self.content_stack.setCurrentIndex(1)
         self._update_toolbar_visibility()
-        self._select_tool("pen")
+        self._select_tool("none")
         QTimer.singleShot(30, lambda: self.canvas.set_zoom(1.0))
         self._notify(f"파일 열림: {os.path.basename(path)}")
 
@@ -1842,7 +2026,7 @@ class SnippingMainWindow(QMainWindow):
         scroll.setWidget(self.prompt_rows_widget)
         vbox.addWidget(scroll, 1)
 
-        self.prompt_inputs: dict[int, QLineEdit] = {}
+        self.prompt_inputs: dict[int, QPlainTextEdit] = {}
         self.prompt_saved_texts: dict[int, str] = {}
 
         self.btn_copy_prompt_txt = QPushButton("📋 요청 글 전체 복사")
@@ -1857,10 +2041,36 @@ class SnippingMainWindow(QMainWindow):
 
         return panel
 
+    def _make_auto_wrap_prompt_edit(self, placeholder: str, initial_text: str = "") -> QPlainTextEdit:
+        """글이 길어지면 자동으로 줄바꿈되고 세로 높이가 자연스럽게 늘어나는 AI 요청서 입력창"""
+        edit = QPlainTextEdit()
+        edit.setPlaceholderText(placeholder)
+        edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
+        edit.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        edit.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        edit.setTabChangesFocus(True)
+        edit.setStyleSheet(
+            "QPlainTextEdit { padding: 4px 6px; border: 1px solid #C8CFD6; border-radius: 6px; "
+            "font-family: 'Malgun Gothic', 'Segoe UI'; font-size: 12px; }"
+        )
+
+        def _adjust_height():
+            doc = edit.document()
+            doc.setTextWidth(max(120, edit.viewport().width()))
+            h = int(doc.size().height()) + 14
+            edit.setFixedHeight(max(34, min(140, h)))
+
+        edit.textChanged.connect(_adjust_height)
+        if initial_text:
+            edit.setPlainText(initial_text)
+        QTimer.singleShot(0, _adjust_height)
+        edit.setFixedHeight(34)
+        return edit
+
     def _on_stamps_changed(self, numbers: list[int]):
         # 기존 입력값 보존
         for num, edit in self.prompt_inputs.items():
-            self.prompt_saved_texts[num] = edit.text()
+            self.prompt_saved_texts[num] = edit.toPlainText()
 
         # 기존 행 초기화
         while self.prompt_rows_layout.count():
@@ -1888,11 +2098,11 @@ class SnippingMainWindow(QMainWindow):
                 badge.setStyleSheet(
                     "background-color: #E81123; color: white; font-weight: bold; border-radius: 12px; font-size: 12px;"
                 )
-                edit = QLineEdit()
-                edit.setPlaceholderText(f"{num}번 수정 요청 입력...")
-                if num in self.prompt_saved_texts:
-                    edit.setText(self.prompt_saved_texts[num])
-                rl.addWidget(badge)
+                edit = self._make_auto_wrap_prompt_edit(
+                    f"{num}번 수정 요청 입력...",
+                    self.prompt_saved_texts.get(num, ""),
+                )
+                rl.addWidget(badge, 0, Qt.AlignmentFlag.AlignTop)
                 rl.addWidget(edit, 1)
                 self.prompt_rows_layout.addWidget(row)
                 self.prompt_inputs[num] = edit
@@ -1910,7 +2120,7 @@ class SnippingMainWindow(QMainWindow):
             return
         lines = ["[화면 수정 요청]"]
         for num in sorted(self.prompt_inputs.keys()):
-            txt = self.prompt_inputs[num].text().strip() or "(내용 입력)"
+            txt = self.prompt_inputs[num].toPlainText().strip() or "(내용 입력)"
             lines.append(f"{num}번: {txt}")
         QGuiApplication.clipboard().setText("\n".join(lines))
         self._notify("번호별 수정 요청 글을 클립보드에 복사했습니다.")
