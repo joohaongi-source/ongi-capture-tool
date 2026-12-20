@@ -545,9 +545,9 @@ def get_help_html(lang: str, hotkey: str = "F9") -> str:
         <li><b>불필요한 구간 삭제</b>: <b>[✂ 자르기] → [🗑 필요없는 구간 삭제]</b> 선택 → 버릴 구간 드래그 → <b>[🗑 삭제 적용]</b>!</li>
     </ol>
 
-    <h3>4. 알캡처 스타일 글쓰기 &amp; AI 설명 도구</h3>
+    <h3>4. 글쓰기 &amp; AI 설명 도구</h3>
     <ul>
-        <li><b>T 텍스트 (알캡처 스타일 글쓰기)</b>: 화면을 클릭하면 글쓰기 상자 바로 위에 <b>미니 서식 바(크기 · 색상 · B · I · U)</b>가 뜹니다. <code>Enter</code>로 줄바꿈, 바깥 클릭 또는 <code>Ctrl+Enter</code>로 확정, 더블클릭으로 언제든 재수정!</li>
+        <li><b>T 텍스트 (화면 바로 글쓰기)</b>: 화면을 클릭하면 글쓰기 상자 바로 위에 <b>미니 서식 바(크기 · 색상 · B · I · U)</b>가 뜹니다. <code>Enter</code>로 줄바꿈, 바깥 클릭 또는 <code>Ctrl+Enter</code>로 확정, 더블클릭으로 언제든 재수정!</li>
         <li><b>① 번호표 + 📝 AI 수정 요청서</b>: 수정할 위치에 <code>① ② ③</code> 번호를 찍으면 오른쪽 <b>AI 수정 요청서</b>에 항목이 자동 생성됩니다.</li>
         <li><b>🔦 스포트라이트</b>(강조) &nbsp;|&nbsp; <b>▦ 모자이크</b>(가리기) &nbsp;|&nbsp; <b>📐 크기 측정</b> &nbsp;|&nbsp; <b>🎨 색상 선택</b>(<code>#HEX</code>) &nbsp;|&nbsp; <b>⬜ 여백 늘리기</b></li>
     </ul>

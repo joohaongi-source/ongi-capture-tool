@@ -828,7 +828,7 @@ class SnippingMainWindow(QMainWindow):
         self.btn_text = QPushButton(" 텍스트")
         self.btn_text.setCheckable(True)
         self.btn_text.setMinimumHeight(30)
-        self.btn_text.setToolTip("알캡처 스타일 글쓰기 (화면 클릭 → 크기·색상·B·I·U 미니 바)")
+        self.btn_text.setToolTip("화면 바로 글쓰기 (크기 · 색상 · B · I · U)")
         self.btn_text.clicked.connect(lambda: self._select_tool("text"))
         db_layout.addWidget(self.btn_text)
 

@@ -60,7 +60,7 @@ class TextNoteItem:
     border_color: str = "#0078D4"
     text_color: str = "#E81123"
     font_size: int = 12
-    style: str = "plain"  # "plain" (알캡처 스타일 기본) | "rect" | "rounded" | "callout"
+    style: str = "plain"  # "plain" (화면 바로 글쓰기 기본) | "rect" | "rounded" | "callout"
     is_callout: bool = False  # 하위 호환용
     bold: bool = False
     italic: bool = False
@@ -371,7 +371,7 @@ def _hit_test_item(item, pt: QPointF, tolerance: float = 10.0) -> bool:
 
 
 class TextMiniToolbar(QFrame):
-    """알캡처 스타일 텍스트 입력용 미니 서식 바 (크기 · 색상 · B · I · U)"""
+    """인라인 텍스트 입력용 미니 서식 바 (크기 · 색상 · B · I · U)"""
 
     format_changed = Signal()
 
@@ -503,7 +503,7 @@ class TextMiniToolbar(QFrame):
 
 
 class InlineTextEditor(QPlainTextEdit):
-    """알캡처 스타일 인라인 텍스트 입력창 (Enter: 줄바꿈, Ctrl+Enter 또는 바깥 클릭: 확정, ESC: 취소)"""
+    """인라인 텍스트 입력창 (Enter: 줄바꿈, Ctrl+Enter 또는 바깥 클릭: 확정, ESC: 취소)"""
 
     commit_requested = Signal()
     cancel_requested = Signal()
@@ -548,7 +548,7 @@ class EditorCanvas(QWidget):
         self.shape_fill_color: str = "none"
         self.shape_width: float = 3.0
         self.stamp_color: str = "#E81123"
-        self.text_style: str = "plain"  # 알캡처 스타일 기본 ("plain")
+        self.text_style: str = "plain"  # 인라인 글쓰기 기본 ("plain")
         self.text_bg_color: str = "#FFFFFF"
         self.text_border_color: str = "#0078D4"
         self.text_color: str = "#E81123"

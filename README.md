@@ -8,7 +8,7 @@
 > **100% Free & Ad-Free** for Windows 10 / 11
 
 **ONGI Capture Tool** is a free, ad-free Windows 11 screen capture & visual communication tool crafted for **AI Vibe Coding (Cursor, Claude, Antigravity, ChatGPT)** and **Live Coding demos**.  
-It combines everyday speed with scrolling capture, multi-capture stitching, one-click right/left-click menu capture, unwanted section removal, ALCapture-style inline text editing, and auto-numbered AI request notes.
+It combines everyday speed with scrolling capture, multi-capture stitching, one-click right/left-click menu capture, unwanted section removal, inline text editing, and auto-numbered AI request notes.
 
 > **Pairs seamlessly with [ONGI Image Viewer](https://github.com/joohaongi-source/ongi-image-viewer)** — capture, annotate, and inspect in one clean ad-free suite.
 
@@ -21,7 +21,7 @@ It combines everyday speed with scrolling capture, multi-capture stitching, one-
 - **📜 Scroll Capture with Exact Count (`▲▼` Default 2 + `Until End`)**: Select a region, pick the exact number of scrolls (`▲▼`, default `2`) or click **`Until End`** for full-page auto-stitching, and stop anytime with `Space` / `ESC`.
 - **➕ Multi-Capture Stitch (`Capture + Capture`)**: Collect useful sections from **multiple windows or different parts of a page** in sequence (`1st → 2nd → 3rd...`) and merge them into a single clean image.
 - **🗑 Cut & Remove Unwanted Sections (`Crop → Delete Section`)**: Drag across any unwanted middle/top/bottom strip (like ads or blank gaps after scrolling capture) to delete it cleanly and stitch the remaining parts together — with full `Ctrl+Z` Undo.
-- **🔤 ALCapture-Style Inline Text Tool (`T Text`)**: Click anywhere on the canvas to type directly with a sleek floating mini toolbar (**Font Size · Color · `B` Bold · `I` Italic · `U` Underline**).
+- **🔤 Inline Text Tool (`T Text`)**: Click anywhere on the canvas to type directly with a sleek floating mini toolbar (**Font Size · Color · `B` Bold · `I` Italic · `U` Underline**).
 - **🎨 Dedicated Sky-Blue App Icon**: Brand-new viewfinder icon so ONGI Capture Tool stands out instantly from ONGI Image Viewer on your Desktop and Taskbar.
 
 ### ⚡ Usability Improvements
@@ -44,7 +44,7 @@ It combines everyday speed with scrolling capture, multi-capture stitching, one-
 
 - **Core Capture**: Instant Rectangle (`Ctrl+N`), Window / Fullscreen / Freeform modes, 0/3/5/10s delay timer, **Scroll Capture (`▲▼` count / Until End)**, **Multi-Capture Stitch**, **Right/Left-Click Menu Capture (`🖱` / `F9`)**, MP4 Screen Recording *(uses system `ffmpeg`)*.
 - **Editing & Annotation**: Pen & Highlighter (`∨` quick color/width), Eraser, Shapes (Rect / Circle / Line / Arrow), Crop & **Delete Unwanted Strip**, Undo/Redo, Ruler (`Ctrl+R`), Print Preview (`Ctrl+P`), Offline Windows OCR + **Auto-Redact Sensitive Info**.
-- **AI & Design Bar**: Step Stamps (`① ② ③`) + Auto-Wrap AI Request Panel, ALCapture-style `T Text` tool, Spotlight, Mosaic, Pixel Measure, Color Picker, Add Margin.
+- **AI & Design Bar**: Step Stamps (`① ② ③`) + Auto-Wrap AI Request Panel, Inline `T Text` tool, Spotlight, Mosaic, Pixel Measure, Color Picker, Add Margin.
 - **4 Themes & 4 Languages**: Gray, Black, Soft Blue, Warm Cream · English, 한국어, 日本語, 中文 *(UI + built-in `F1` Help Guide)*.
 - **Companion Integration**: Open captured images directly in **[ONGI Image Viewer](https://github.com/joohaongi-source/ongi-image-viewer)** or MS Paint via `⋯ → Settings`.
 
