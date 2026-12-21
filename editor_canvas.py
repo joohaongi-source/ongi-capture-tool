@@ -371,9 +371,10 @@ def _hit_test_item(item, pt: QPointF, tolerance: float = 10.0) -> bool:
 
 
 class TextMiniToolbar(QFrame):
-    """인라인 텍스트 입력용 미니 서식 바 (크기 · 색상 · B · I · U)"""
+    """인라인 텍스트 입력용 미니 서식 바 (크기 · 색상 · B · I · U · ✓ 완료)"""
 
     format_changed = Signal()
+    commit_clicked = Signal()
 
     SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 64, 72]
 
@@ -417,6 +418,21 @@ class TextMiniToolbar(QFrame):
             QPushButton.fmtBtn:checked {
                 background-color: #E3F2FD;
                 color: #0078D4;
+            }
+            QPushButton#TextDoneBtn {
+                background-color: #0078D4;
+                color: #FFFFFF;
+                border: none;
+                border-radius: 6px;
+                font-family: "Malgun Gothic", "Segoe UI";
+                font-size: 12px;
+                font-weight: bold;
+                padding: 0px 10px;
+                min-height: 28px;
+                max-height: 28px;
+            }
+            QPushButton#TextDoneBtn:hover {
+                background-color: #0066B4;
             }
             """
         )
@@ -467,6 +483,19 @@ class TextMiniToolbar(QFrame):
         self.btn_underline.setStyleSheet("text-decoration: underline; font-weight: 600;")
         self.btn_underline.toggled.connect(lambda _c: self.format_changed.emit())
         lay.addWidget(self.btn_underline)
+
+        sep = QFrame(self)
+        sep.setFrameShape(QFrame.Shape.VLine)
+        sep.setFixedHeight(18)
+        sep.setStyleSheet("color: #D0D7DE;")
+        lay.addWidget(sep)
+
+        self.btn_done = QPushButton("✓ 완료", self)
+        self.btn_done.setObjectName("TextDoneBtn")
+        self.btn_done.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_done.setToolTip("글쓰기 확정 (Ctrl+Enter)")
+        self.btn_done.clicked.connect(self.commit_clicked.emit)
+        lay.addWidget(self.btn_done)
 
         self.adjustSize()
 
@@ -571,6 +600,24 @@ class EditorCanvas(QWidget):
         self._selected_index: int = -1
         self._moving_item = False
         self._move_last_pt = QPointF()
+        self._resizing_handle: str | None = None
+        self._resize_drag_start = QPointF()
+        self._resize_orig_p1 = (0.0, 0.0)
+        self._resize_orig_p2 = (0.0, 0.0)
+
+        # 선택된 도형·영역 확정용 플로팅 [ ✓ 완료 ] 버튼 (저장/복사 이미지에는 절대 미포함)
+        self._item_done_btn = QPushButton("✓ 완료", self)
+        self._item_done_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._item_done_btn.setToolTip("현재 개체 조정 확정 (Enter)")
+        self._item_done_btn.setStyleSheet(
+            "QPushButton { background-color: #0078D4; color: #FFFFFF; border: 1px solid #FFFFFF; "
+            "border-radius: 6px; font-family: 'Malgun Gothic', 'Segoe UI'; font-size: 12px; "
+            "font-weight: bold; padding: 4px 12px; } "
+            "QPushButton:hover { background-color: #0066B4; }"
+        )
+        self._item_done_btn.adjustSize()
+        self._item_done_btn.clicked.connect(self._finish_item_edit)
+        self._item_done_btn.hide()
 
         # 자르기(Crop) 및 불필요 구간 삭제(cut_strip) 상태
         self.crop_mode: str = "keep"  # "keep" (남길 부분 자르기) | "cut_strip" (불필요 구간 잘라 버리기)
@@ -604,6 +651,8 @@ class EditorCanvas(QWidget):
         return self.base_image is not None and not self.base_image.isNull()
 
     def set_image(self, image: QImage, reset_history: bool = True):
+        self._cancel_inline_editor()
+        self._finish_item_edit(redraw=False)
         self.base_image = image.convertToFormat(QImage.Format.Format_ARGB32)
         self.items = []
         self._selected_index = -1
@@ -631,6 +680,8 @@ class EditorCanvas(QWidget):
         """이미지 상하좌우에 흰색 설명 여백을 추가합니다."""
         if not self.has_image():
             return
+        self._commit_inline_editor()
+        self._finish_item_edit(redraw=False)
         self._push_undo()
         old = self.base_image
         new_img = QImage(old.width() + pad * 2, old.height() + pad * 2, QImage.Format.Format_ARGB32)
@@ -673,6 +724,8 @@ class EditorCanvas(QWidget):
     def undo(self):
         if not self.undo_stack or not self.has_image():
             return
+        self._cancel_inline_editor()
+        self._finish_item_edit(redraw=False)
         self.redo_stack.append(CanvasState(self.base_image.copy(), _clone_items(self.items)))
         prev = self.undo_stack.pop()
         self.base_image = prev.image
@@ -686,6 +739,8 @@ class EditorCanvas(QWidget):
     def redo(self):
         if not self.redo_stack or not self.has_image():
             return
+        self._cancel_inline_editor()
+        self._finish_item_edit(redraw=False)
         self.undo_stack.append(CanvasState(self.base_image.copy(), _clone_items(self.items)))
         nxt = self.redo_stack.pop()
         self.base_image = nxt.image
@@ -697,6 +752,8 @@ class EditorCanvas(QWidget):
         self.update()
 
     def clear_all_ink(self):
+        self._cancel_inline_editor()
+        self._finish_item_edit(redraw=False)
         if not self.items:
             return
         self._push_undo()
@@ -713,6 +770,7 @@ class EditorCanvas(QWidget):
             self.set_image(new_img)
             return
         self._commit_inline_editor()
+        self._finish_item_edit(redraw=False)
         self._push_undo()
         top_img = self.render_final_image()
         bot_img = new_img.convertToFormat(QImage.Format.Format_ARGB32)
@@ -746,14 +804,112 @@ class EditorCanvas(QWidget):
 
     def set_tool(self, tool: str):
         self._commit_inline_editor()
+        self._finish_item_edit(redraw=False)
         self.tool = tool
-        if tool not in ("none", "shape", "select", "stamp", "text"):
-            self._selected_index = -1
         if tool == "crop" and self.has_image():
             self._crop_rect = QRectF(0, 0, self.base_image.width(), self.base_image.height())
             self._cut_strip_rect = QRectF()
         self._update_cursor()
         self.update()
+
+    def commit_active_edits(self):
+        """저장·복사·인쇄 직전에 작성 중인 글쓰기나 조정 상태를 깔끔하게 확정합니다."""
+        self._commit_inline_editor()
+        self._finish_item_edit(redraw=True)
+
+    def _is_resizable_item(self, item) -> bool:
+        if isinstance(item, ShapeItem):
+            return item.shape_type != "redact"
+        return isinstance(item, (SpotlightItem, MosaicItem, MeasureItem))
+
+    def _is_line_like_item(self, item) -> bool:
+        return isinstance(item, ShapeItem) and item.shape_type in ("line", "arrow")
+
+    def _item_bounds_image(self, item) -> QRectF | None:
+        if isinstance(item, (ShapeItem, SpotlightItem, MosaicItem, MeasureItem)):
+            return QRectF(QPointF(*item.p1), QPointF(*item.p2)).normalized()
+        if isinstance(item, TextNoteItem):
+            return _text_note_rect(item)
+        if isinstance(item, NumberStampItem):
+            r = item.radius
+            return QRectF(item.pos[0] - r, item.pos[1] - r, r * 2, r * 2)
+        return None
+
+    def _resize_handle_at(self, item, img_pt: QPointF) -> str | None:
+        if not self._is_resizable_item(item):
+            return None
+        tol = 11.0 / max(0.25, self.zoom)
+        if self._is_line_like_item(item):
+            if math.hypot(img_pt.x() - item.p1[0], img_pt.y() - item.p1[1]) <= tol:
+                return "p1"
+            if math.hypot(img_pt.x() - item.p2[0], img_pt.y() - item.p2[1]) <= tol:
+                return "p2"
+            return None
+        r = QRectF(QPointF(*item.p1), QPointF(*item.p2)).normalized()
+        handles = {
+            "tl": r.topLeft(), "tr": r.topRight(), "bl": r.bottomLeft(), "br": r.bottomRight(),
+            "t": QPointF(r.center().x(), r.top()), "b": QPointF(r.center().x(), r.bottom()),
+            "l": QPointF(r.left(), r.center().y()), "r": QPointF(r.right(), r.center().y()),
+        }
+        for name, hpt in handles.items():
+            if math.hypot(img_pt.x() - hpt.x(), img_pt.y() - hpt.y()) <= tol:
+                return name
+        return None
+
+    def _hit_selected_item_body(self, item, img_pt: QPointF) -> bool:
+        """조정 중인(선택된) 개체는 속이 빈 사각형/원이라도 안쪽 아무 곳이나 잡아서 쉽게 이동할 수 있습니다."""
+        if self._is_line_like_item(item):
+            return _hit_test_item(item, img_pt, tolerance=12.0 / max(0.25, self.zoom))
+        if isinstance(item, (ShapeItem, SpotlightItem, MosaicItem, MeasureItem)):
+            r = QRectF(QPointF(*item.p1), QPointF(*item.p2)).normalized()
+            pad = 10.0 / max(0.25, self.zoom)
+            return r.adjusted(-pad, -pad, pad, pad).contains(img_pt)
+        return _hit_test_item(item, img_pt, tolerance=10.0)
+
+    def _finish_item_edit(self, redraw: bool = True):
+        self._selected_index = -1
+        self._moving_item = False
+        self._resizing_handle = None
+        self._drawing = False
+        self._active_item = None
+        if hasattr(self, "_item_done_btn") and self._item_done_btn is not None:
+            self._item_done_btn.hide()
+        if redraw:
+            self.update()
+
+    def _update_item_done_btn(self):
+        if not hasattr(self, "_item_done_btn") or self._item_done_btn is None:
+            return
+        if (
+            self._drawing
+            or self._inline_editor is not None
+            or not self.has_image()
+            or not (0 <= self._selected_index < len(self.items))
+        ):
+            self._item_done_btn.hide()
+            return
+        item = self.items[self._selected_index]
+        if not self._is_resizable_item(item):
+            self._item_done_btn.hide()
+            return
+        bounds = self._item_bounds_image(item)
+        if bounds is None:
+            self._item_done_btn.hide()
+            return
+        tl = self._image_to_widget(bounds.topLeft())
+        br = self._image_to_widget(bounds.bottomRight())
+        self._item_done_btn.adjustSize()
+        bw = self._item_done_btn.width()
+        bh = self._item_done_btn.height()
+        bx = int(round(br.x() - bw))
+        bx = max(6, min(bx, max(6, self.width() - bw - 6)))
+        by = int(round(tl.y() - bh - 10))
+        if by < 6:
+            by = int(round(br.y() + 10))
+        by = max(6, min(by, max(6, self.height() - bh - 6)))
+        self._item_done_btn.move(bx, by)
+        self._item_done_btn.show()
+        self._item_done_btn.raise_()
 
     def _update_cursor(self):
         if self.tool in ("pen", "highlighter", "shape", "crop", "spotlight", "mosaic", "measure", "eyedropper"):
@@ -774,6 +930,9 @@ class EditorCanvas(QWidget):
     def set_zoom(self, zoom: float):
         self.zoom = max(0.25, min(4.0, zoom))
         self._update_canvas_size()
+        self._update_item_done_btn()
+        if self._inline_editor is not None:
+            self._apply_inline_text_format()
         self.zoom_changed.emit(self.zoom)
         self.update()
 
@@ -834,11 +993,13 @@ class EditorCanvas(QWidget):
 
         ed = InlineTextEditor(self)
         ed.setPlainText(init_text)
-        ed.setPlaceholderText("글자 입력 (바깥 클릭 또는 Ctrl+Enter로 확정)")
+        ed.setPlaceholderText("글자 입력...")
 
         bar = TextMiniToolbar(self, fsize, fg, bold, italic, underline)
         bar.format_changed.connect(self._apply_inline_text_format)
+        bar.commit_clicked.connect(self._commit_inline_editor)
 
+        self._finish_item_edit(redraw=False)
         self._inline_editor = ed
         self._text_mini_bar = bar
 
@@ -904,16 +1065,20 @@ class EditorCanvas(QWidget):
         if self._inline_editor is None:
             return
         ed = self._inline_editor
-        txt = ed.toPlainText() or "글자 입력"
+        raw_txt = ed.toPlainText()
+        sample_txt = raw_txt if raw_txt else "글자 입력..."
         fm = QFontMetricsF(ed.font())
-        lines = txt.split("\n")
+        lines = sample_txt.split("\n")
         max_w = max(fm.horizontalAdvance(line) for line in lines)
-        w = max(180, int(max_w) + 34)
-        h = max(44, int(fm.height() * max(1, len(lines))) + 22)
+        w = max(180, int(math.ceil(max_w)) + 44)
+        h = max(46, int(math.ceil(fm.lineSpacing() * max(1, len(lines)))) + 24)
         ed.resize(w, h)
         if self._text_mini_bar is not None:
+            self._text_mini_bar.adjustSize()
             bx = max(4, min(ed.x(), max(4, self.width() - self._text_mini_bar.width() - 4)))
-            by = max(4, ed.y() - self._text_mini_bar.height() - 8)
+            by = ed.y() - self._text_mini_bar.height() - 8
+            if by < 4:
+                by = ed.y() + ed.height() + 8
             self._text_mini_bar.move(bx, by)
 
     def _commit_inline_editor(self):
@@ -994,6 +1159,8 @@ class EditorCanvas(QWidget):
     def apply_crop(self) -> bool:
         if not self.has_image():
             return False
+        self._commit_inline_editor()
+        self._finish_item_edit(redraw=False)
         img_w = self.base_image.width()
         img_h = self.base_image.height()
         img_rect = QRectF(0, 0, img_w, img_h)
@@ -1208,16 +1375,24 @@ class EditorCanvas(QWidget):
             if 0 <= self._selected_index < len(self.items):
                 self._push_undo()
                 self.items.pop(self._selected_index)
-                self._selected_index = -1
+                self._finish_item_edit(redraw=False)
                 self._emit_stamps()
                 self.update()
                 return
-        elif event.key() == Qt.Key.Key_Return and self.tool == "crop":
-            self.apply_crop()
-            return
-        elif event.key() == Qt.Key.Key_Escape and self.tool == "crop":
-            self.cancel_crop()
-            return
+        elif event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            if self.tool == "crop":
+                self.apply_crop()
+                return
+            if 0 <= self._selected_index < len(self.items):
+                self._finish_item_edit()
+                return
+        elif event.key() == Qt.Key.Key_Escape:
+            if self.tool == "crop":
+                self.cancel_crop()
+                return
+            if 0 <= self._selected_index < len(self.items):
+                self._finish_item_edit()
+                return
         super().keyPressEvent(event)
 
     def wheelEvent(self, event):
@@ -1263,17 +1438,37 @@ class EditorCanvas(QWidget):
             return
 
         if self.tool == "none":
-            # 도구 미지정 상태: 기존 도형/번호/텍스트 클릭 선택 및 이동만 허용 (실수로 펜 선 그려짐 방지!)
+            # 이미 선택된 조정 가능 개체가 있으면: 손잡이 크기 조절 / 안쪽 이동 / 바깥 클릭 시 확정
+            if 0 <= self._selected_index < len(self.items):
+                sel_item = self.items[self._selected_index]
+                if self._is_resizable_item(sel_item):
+                    handle = self._resize_handle_at(sel_item, img_pt)
+                    if handle:
+                        self._resizing_handle = handle
+                        self._resize_drag_start = img_pt
+                        self._resize_orig_p1 = sel_item.p1
+                        self._resize_orig_p2 = sel_item.p2
+                        self._push_undo()
+                        self._item_done_btn.hide()
+                        return
+                    if self._hit_selected_item_body(sel_item, img_pt):
+                        self._moving_item = True
+                        self._move_last_pt = img_pt
+                        self._push_undo()
+                        self._item_done_btn.hide()
+                        return
+            # 도구 미지정 상태: 기존 개체 클릭 선택 및 이동/크기 조절 허용 (실수로 펜 선 그려짐 방지!)
             for idx in range(len(self.items) - 1, -1, -1):
-                if isinstance(self.items[idx], (ShapeItem, NumberStampItem, TextNoteItem)) and _hit_test_item(self.items[idx], img_pt):
+                it = self.items[idx]
+                if isinstance(it, (ShapeItem, SpotlightItem, MosaicItem, MeasureItem, NumberStampItem, TextNoteItem)) and _hit_test_item(it, img_pt):
                     self._selected_index = idx
                     self._moving_item = True
                     self._move_last_pt = img_pt
                     self._push_undo()
+                    self._item_done_btn.hide()
                     self.update()
                     return
-            self._selected_index = -1
-            self.update()
+            self._finish_item_edit()
             return
 
         if self.tool == "eyedropper":
@@ -1344,18 +1539,66 @@ class EditorCanvas(QWidget):
             self._start_inline_editor(img_pt, edit_index=-1)
             return
 
-        if self.tool in ("spotlight", "mosaic", "measure"):
+        if self.tool in ("shape", "spotlight", "mosaic", "measure"):
+            # 1) 현재 조정 중인 개체가 있으면: 손잡이=크기 조절, 안쪽=이동, 바깥 클릭=새 개체 생성 없이 깔끔하게 확정!
+            if 0 <= self._selected_index < len(self.items):
+                sel_item = self.items[self._selected_index]
+                if self._is_resizable_item(sel_item):
+                    handle = self._resize_handle_at(sel_item, img_pt)
+                    if handle:
+                        self._resizing_handle = handle
+                        self._resize_drag_start = img_pt
+                        self._resize_orig_p1 = sel_item.p1
+                        self._resize_orig_p2 = sel_item.p2
+                        self._push_undo()
+                        self._item_done_btn.hide()
+                        self.update()
+                        return
+                    if self._hit_selected_item_body(sel_item, img_pt):
+                        self._moving_item = True
+                        self._move_last_pt = img_pt
+                        self._push_undo()
+                        self._item_done_btn.hide()
+                        self.update()
+                        return
+                # 바깥을 클릭했으므로 실수로 새 도형을 만들지 않고 현재 개체만 확정
+                self._finish_item_edit()
+                return
+
+            # 2) 확정 상태일 때: 기존 개체를 다시 클릭하면 조정 모드로 진입
+            for idx in range(len(self.items) - 1, -1, -1):
+                it = self.items[idx]
+                if self._is_resizable_item(it) and _hit_test_item(it, img_pt):
+                    self._selected_index = idx
+                    self._moving_item = True
+                    self._move_last_pt = img_pt
+                    self._push_undo()
+                    self._item_done_btn.hide()
+                    self.update()
+                    return
+
+            # 3) 빈 공간 드래그: 새 개체 생성
             self._push_undo()
             if self.tool == "spotlight":
                 item = SpotlightItem(p1=(img_pt.x(), img_pt.y()), p2=(img_pt.x(), img_pt.y()))
             elif self.tool == "mosaic":
                 item = MosaicItem(p1=(img_pt.x(), img_pt.y()), p2=(img_pt.x(), img_pt.y()))
-            else:
+            elif self.tool == "measure":
                 item = MeasureItem(p1=(img_pt.x(), img_pt.y()), p2=(img_pt.x(), img_pt.y()))
+            else:
+                item = ShapeItem(
+                    shape_type=self.shape_type,
+                    p1=(img_pt.x(), img_pt.y()),
+                    p2=(img_pt.x(), img_pt.y()),
+                    stroke_color=self.shape_stroke_color,
+                    fill_color=self.shape_fill_color,
+                    width=self.shape_width,
+                )
             self.items.append(item)
             self._active_item = item
             self._selected_index = len(self.items) - 1
             self._drawing = True
+            self._item_done_btn.hide()
             self.update()
             return
 
@@ -1372,32 +1615,6 @@ class EditorCanvas(QWidget):
             )
             self.items.append(item)
             self._active_item = item
-            self._drawing = True
-            self.update()
-            return
-
-        if self.tool == "shape":
-            for idx in range(len(self.items) - 1, -1, -1):
-                if isinstance(self.items[idx], (ShapeItem, NumberStampItem, TextNoteItem)) and _hit_test_item(self.items[idx], img_pt):
-                    self._selected_index = idx
-                    self._moving_item = True
-                    self._move_last_pt = img_pt
-                    self._push_undo()
-                    self.update()
-                    return
-            self._selected_index = -1
-            self._push_undo()
-            item = ShapeItem(
-                shape_type=self.shape_type,
-                p1=(img_pt.x(), img_pt.y()),
-                p2=(img_pt.x(), img_pt.y()),
-                stroke_color=self.shape_stroke_color,
-                fill_color=self.shape_fill_color,
-                width=self.shape_width,
-            )
-            self.items.append(item)
-            self._active_item = item
-            self._selected_index = len(self.items) - 1
             self._drawing = True
             self.update()
             return
@@ -1433,6 +1650,12 @@ class EditorCanvas(QWidget):
             self._erase_at(img_pt)
             return
 
+        if self._resizing_handle and 0 <= self._selected_index < len(self.items):
+            item = self.items[self._selected_index]
+            self._apply_item_resize(item, img_pt)
+            self.update()
+            return
+
         if self._moving_item and 0 <= self._selected_index < len(self.items):
             item = self.items[self._selected_index]
             dx = img_pt.x() - self._move_last_pt.x()
@@ -1457,8 +1680,49 @@ class EditorCanvas(QWidget):
 
         if self.ruler_visible and self._is_inside_ruler(img_pt):
             self.setCursor(Qt.CursorShape.OpenHandCursor)
+        elif 0 <= self._selected_index < len(self.items) and self._is_resizable_item(self.items[self._selected_index]):
+            sel_item = self.items[self._selected_index]
+            handle = self._resize_handle_at(sel_item, img_pt)
+            if handle in ("tl", "br"):
+                self.setCursor(Qt.CursorShape.SizeFDiagCursor)
+            elif handle in ("tr", "bl"):
+                self.setCursor(Qt.CursorShape.SizeBDiagCursor)
+            elif handle in ("t", "b"):
+                self.setCursor(Qt.CursorShape.SizeVerCursor)
+            elif handle in ("l", "r"):
+                self.setCursor(Qt.CursorShape.SizeHorCursor)
+            elif handle in ("p1", "p2"):
+                self.setCursor(Qt.CursorShape.CrossCursor)
+            elif self._hit_selected_item_body(sel_item, img_pt):
+                self.setCursor(Qt.CursorShape.SizeAllCursor)
+            else:
+                self._update_cursor()
         else:
             self._update_cursor()
+
+    def _apply_item_resize(self, item, img_pt: QPointF):
+        h = self._resizing_handle
+        if not h or not hasattr(item, "p1") or not hasattr(item, "p2"):
+            return
+        if h == "p1":
+            item.p1 = (img_pt.x(), img_pt.y())
+            return
+        if h == "p2":
+            item.p2 = (img_pt.x(), img_pt.y())
+            return
+        r = QRectF(QPointF(*self._resize_orig_p1), QPointF(*self._resize_orig_p2)).normalized()
+        dx = img_pt.x() - self._resize_drag_start.x()
+        dy = img_pt.y() - self._resize_drag_start.y()
+        if "l" in h:
+            r.setLeft(min(r.right() - 6.0, r.left() + dx))
+        if "r" in h:
+            r.setRight(max(r.left() + 6.0, r.right() + dx))
+        if "t" in h:
+            r.setTop(min(r.bottom() - 6.0, r.top() + dy))
+        if "b" in h:
+            r.setBottom(max(r.top() + 6.0, r.bottom() + dy))
+        item.p1 = (r.left(), r.top())
+        item.p2 = (r.right(), r.bottom())
 
     def mouseReleaseEvent(self, event):
         if event.button() != Qt.MouseButton.LeftButton:
@@ -1476,10 +1740,25 @@ class EditorCanvas(QWidget):
             self.update()
             return
 
+        # 방금 그리던 영역/도형이 실수 클릭(3px 미만)이면 자동 취소해 찌꺼기 도형 방지
+        if self._drawing and self._active_item is not None and self._is_resizable_item(self._active_item):
+            dist = math.hypot(
+                self._active_item.p2[0] - self._active_item.p1[0],
+                self._active_item.p2[1] - self._active_item.p1[1],
+            )
+            if dist < 3.0 and self._active_item in self.items:
+                self.items.remove(self._active_item)
+                if self.undo_stack:
+                    self.undo_stack.pop()
+                self._selected_index = -1
+
         self._drawing = False
         self._active_item = None
         self._moving_item = False
+        self._resizing_handle = None
         self._snapped_to_ruler_edge = None
+        self._update_item_done_btn()
+        self.update()
 
     def _erase_at(self, img_pt: QPointF):
         for idx in range(len(self.items) - 1, -1, -1):
@@ -1569,6 +1848,12 @@ class EditorCanvas(QWidget):
             if not isinstance(item, (MosaicItem, SpotlightItem)):
                 _draw_item(painter, item, base_image=self.base_image, selected=(idx == self._selected_index))
 
+        # 4. 조정 중인(선택된) 도형·스포트라이트·모자이크·측정선 크기 조절 손잡이 (화면 표시 전용, 저장 이미지엔 미포함)
+        if not self._drawing and 0 <= self._selected_index < len(self.items):
+            sel_item = self.items[self._selected_index]
+            if self._is_resizable_item(sel_item):
+                self._paint_resize_handles(painter, sel_item)
+
         # OCR 오버레이
         if self.tool == "ocr" and self.ocr_data:
             for li, line in enumerate(self.ocr_data.get("lines", [])):
@@ -1635,6 +1920,32 @@ class EditorCanvas(QWidget):
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawRect(target_rect)
         painter.end()
+
+    def _paint_resize_handles(self, painter: QPainter, item):
+        painter.save()
+        hs = 8.0 / max(0.25, self.zoom)
+        if self._is_line_like_item(item):
+            p1 = QPointF(*item.p1)
+            p2 = QPointF(*item.p2)
+            painter.setPen(QPen(QColor("#0078D4"), 1.8 / max(0.25, self.zoom)))
+            painter.setBrush(QColor("#FFFFFF"))
+            painter.drawEllipse(p1, hs * 0.65, hs * 0.65)
+            painter.drawEllipse(p2, hs * 0.65, hs * 0.65)
+        else:
+            r = QRectF(QPointF(*item.p1), QPointF(*item.p2)).normalized()
+            painter.setPen(QPen(QColor("#0078D4"), 1.6 / max(0.25, self.zoom), Qt.PenStyle.DashLine))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRect(r)
+            painter.setPen(QPen(QColor("#0078D4"), 1.6 / max(0.25, self.zoom)))
+            painter.setBrush(QColor("#FFFFFF"))
+            pts = [
+                r.topLeft(), r.topRight(), r.bottomLeft(), r.bottomRight(),
+                QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()),
+                QPointF(r.left(), r.center().y()), QPointF(r.right(), r.center().y()),
+            ]
+            for pt in pts:
+                painter.drawRect(QRectF(pt.x() - hs / 2, pt.y() - hs / 2, hs, hs))
+        painter.restore()
 
     def _paint_ruler(self, painter: QPainter):
         painter.save()

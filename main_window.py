@@ -12,6 +12,7 @@ from PySide6.QtGui import (
     QKeySequence,
     QPainter,
     QShortcut,
+    QTextOption,
 )
 from PySide6.QtPrintSupport import QPrintPreviewDialog, QPrinter
 from PySide6.QtWidgets import (
@@ -1033,6 +1034,7 @@ class SnippingMainWindow(QMainWindow):
             y += f.height()
         p.end()
 
+        self._reset_prompt_panel()
         self.canvas.set_image(combined, reset_history=True)
         self.content_stack.setCurrentIndex(1)
         self._update_toolbar_visibility()
@@ -1428,16 +1430,41 @@ class SnippingMainWindow(QMainWindow):
     def _setup_shortcuts(self):
         QShortcut(QKeySequence("Ctrl+N"), self, self.start_capture_flow)
         QShortcut(QKeySequence("Ctrl+S"), self, self.save_image_dialog)
-        QShortcut(QKeySequence("Ctrl+C"), self, self.copy_to_clipboard)
+        QShortcut(QKeySequence("Ctrl+C"), self, self._handle_ctrl_c)
         QShortcut(QKeySequence("Ctrl+O"), self, self.open_image_dialog)
         QShortcut(QKeySequence("Ctrl+P"), self, self.print_image)
-        QShortcut(QKeySequence("Ctrl+Z"), self, lambda: self.canvas.undo())
-        QShortcut(QKeySequence("Ctrl+Y"), self, lambda: self.canvas.redo())
+        QShortcut(QKeySequence("Ctrl+Z"), self, self._handle_ctrl_z)
+        QShortcut(QKeySequence("Ctrl+Y"), self, self._handle_ctrl_y)
         QShortcut(QKeySequence("Ctrl+R"), self, self._toggle_ruler)
         QShortcut(QKeySequence("Ctrl+="), self, lambda: self.canvas.set_zoom(self.canvas.zoom * 1.25))
         QShortcut(QKeySequence("Ctrl+-"), self, lambda: self.canvas.set_zoom(self.canvas.zoom / 1.25))
         QShortcut(QKeySequence("Ctrl+0"), self, lambda: self.canvas.set_zoom(1.0))
         QShortcut(QKeySequence("F1"), self, self.open_help_dialog)
+
+    def _is_text_focus(self):
+        fw = self.focusWidget()
+        return fw if isinstance(fw, (QPlainTextEdit, QLineEdit)) else None
+
+    def _handle_ctrl_c(self):
+        fw = self._is_text_focus()
+        if fw is not None:
+            fw.copy()
+            return
+        self.copy_to_clipboard()
+
+    def _handle_ctrl_z(self):
+        fw = self._is_text_focus()
+        if fw is not None:
+            fw.undo()
+            return
+        self.canvas.undo()
+
+    def _handle_ctrl_y(self):
+        fw = self._is_text_focus()
+        if fw is not None:
+            fw.redo()
+            return
+        self.canvas.redo()
 
     # --- 모드 및 도구 제어 ---
     def _set_media_mode(self, mode: str):
@@ -1751,6 +1778,7 @@ class SnippingMainWindow(QMainWindow):
             self.canvas.append_image_below(img)
             final_img = self.canvas.render_final_image()
         else:
+            self._reset_prompt_panel()
             self.canvas.set_image(img, reset_history=True)
             final_img = img
 
@@ -1849,6 +1877,7 @@ class SnippingMainWindow(QMainWindow):
     def save_image_dialog(self):
         if not self.canvas.has_image():
             return
+        self.canvas.commit_active_edits()
         save_dir = self.settings.get("save_dir")
         os.makedirs(save_dir, exist_ok=True)
         stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -1869,6 +1898,7 @@ class SnippingMainWindow(QMainWindow):
     def copy_to_clipboard(self):
         if not self.canvas.has_image():
             return
+        self.canvas.commit_active_edits()
         final_img = self.canvas.render_final_image()
         QGuiApplication.clipboard().setImage(final_img)
         self._notify("편집된 이미지를 클립보드에 복사했습니다.")
@@ -1886,6 +1916,7 @@ class SnippingMainWindow(QMainWindow):
         if img.isNull():
             QMessageBox.warning(self, "열기 실패", "이미지 파일을 열 수 없습니다.")
             return
+        self._reset_prompt_panel()
         self.canvas.set_image(img, reset_history=True)
         self.content_stack.setCurrentIndex(1)
         self._update_toolbar_visibility()
@@ -1897,6 +1928,7 @@ class SnippingMainWindow(QMainWindow):
         """설정된 외부 연결 프로그램(그림판 또는 온기이미지뷰어)으로 캡처 이미지를 엽니다."""
         if not self.canvas.has_image():
             return
+        self.canvas.commit_active_edits()
         fd, tmp_path = tempfile.mkstemp(prefix="snip_", suffix=".png")
         os.close(fd)
         self.canvas.render_final_image().save(tmp_path, "PNG")
@@ -1938,6 +1970,7 @@ class SnippingMainWindow(QMainWindow):
         """A4 용지 위에 실제 출력 모습을 미리 보면서 인쇄하는 인쇄 미리 보기 창"""
         if not self.canvas.has_image():
             return
+        self.canvas.commit_active_edits()
         img = self.canvas.render_final_image()
         printer = QPrinter(QPrinter.PrinterMode.HighResolution)
         preview = QPrintPreviewDialog(printer, self)
@@ -2041,11 +2074,21 @@ class SnippingMainWindow(QMainWindow):
 
         return panel
 
+    def _reset_prompt_panel(self):
+        """새 캡처·새 파일 열기 시 이전 작업의 AI 요청서 메모와 패널을 완전히 초기화합니다."""
+        self.prompt_saved_texts.clear()
+        self.prompt_inputs.clear()
+        if hasattr(self, "prompt_panel"):
+            self.prompt_panel.setVisible(False)
+        if hasattr(self, "btn_toggle_prompt"):
+            self.btn_toggle_prompt.setChecked(False)
+
     def _make_auto_wrap_prompt_edit(self, placeholder: str, initial_text: str = "") -> QPlainTextEdit:
-        """글이 길어지면 자동으로 줄바꿈되고 세로 높이가 자연스럽게 늘어나는 AI 요청서 입력창"""
+        """글이 길어지면 자동으로 줄바꿈되고 세로 높이가 줄 수에 맞춰 시원하게 늘어나는 AI 요청서 입력창"""
         edit = QPlainTextEdit()
         edit.setPlaceholderText(placeholder)
         edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
+        edit.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
         edit.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         edit.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         edit.setTabChangesFocus(True)
@@ -2054,23 +2097,29 @@ class SnippingMainWindow(QMainWindow):
             "font-family: 'Malgun Gothic', 'Segoe UI'; font-size: 12px; }"
         )
 
-        def _adjust_height():
+        def _adjust_height(*_args):
             doc = edit.document()
-            doc.setTextWidth(max(120, edit.viewport().width()))
-            h = int(doc.size().height()) + 14
-            edit.setFixedHeight(max(34, min(140, h)))
+            # QPlainTextEdit의 document().size().height()는 자동 줄바꿈이 반영된 시각적 줄 수입니다.
+            visual_lines = max(1, int(round(doc.size().height())))
+            line_h = max(18, edit.fontMetrics().lineSpacing())
+            h = visual_lines * line_h + 18
+            edit.setFixedHeight(max(36, min(320, h)))
 
         edit.textChanged.connect(_adjust_height)
+        edit.document().documentLayout().documentSizeChanged.connect(_adjust_height)
         if initial_text:
             edit.setPlainText(initial_text)
+        edit.setFixedHeight(36)
         QTimer.singleShot(0, _adjust_height)
-        edit.setFixedHeight(34)
         return edit
 
     def _on_stamps_changed(self, numbers: list[int]):
-        # 기존 입력값 보존
+        active_set = set(numbers)
+        # 현재 남아 있는 번호의 입력값만 보존하고, 삭제된 번호나 새 작업에서는 이전 메모를 완전히 제거
         for num, edit in self.prompt_inputs.items():
-            self.prompt_saved_texts[num] = edit.toPlainText()
+            if num in active_set:
+                self.prompt_saved_texts[num] = edit.toPlainText()
+        self.prompt_saved_texts = {k: v for k, v in self.prompt_saved_texts.items() if k in active_set}
 
         # 기존 행 초기화
         while self.prompt_rows_layout.count():

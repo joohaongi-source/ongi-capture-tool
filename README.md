@@ -14,6 +14,19 @@ It combines everyday speed with scrolling capture, multi-capture stitching, one-
 
 ---
 
+## ✨ What's New in v1.2.1 (Unified Editing, Bug Fixes & Windows Installer)
+
+- **🪟 Windows Installer (`Setup.exe`)**: Registers **ONGI Capture Tool** cleanly in the Windows Start Menu and **Settings > Apps > Installed apps** for easy search and management. *(Standalone `Portable.exe` is also included.)*
+- **📐 Unified Resize, Move & Confirm Workflow** *(Rect · Circle · Line · Arrow · Spotlight · Mosaic · Measure)*:
+  - Newly drawn shapes and regions stay in an interactive edit state with **resize handles, drag-anywhere moving, and a floating `[ ✓ Done ]` button**.
+  - Clicking outside confirms the current shape cleanly without accidentally creating an unwanted extra shape. Handles and confirm buttons never appear in saved, copied, or printed images.
+- **🔤 Inline Text Tool (`T Text`) Polish**: Added a dedicated **`[ ✓ Done ]` button** to the floating format bar and fixed placeholder text clipping at larger font sizes.
+- **📝 AI Request Notes Auto-Wrap & Clean Session Reset**:
+  - Input fields now wrap automatically and expand vertically to match wrapped line count so you can read your entire note at a glance.
+  - Starting a new capture, stitching, opening a new file, or deleting a stamp cleanly resets previous notes and closes any open inline text editors. Text shortcuts (`Ctrl+C`, `Ctrl+Z`, `Ctrl+Y`) now properly apply inside text boxes.
+
+---
+
 ## ✨ What's New in v1.2.0 (New Features & Improvements)
 
 ### 🆕 New Features
@@ -52,11 +65,15 @@ It combines everyday speed with scrolling capture, multi-capture stitching, one-
 
 ## Download & Run (Windows 10 / 11)
 
-### Option 1: Standalone `.exe` (No Python Required)
-1. Go to [**Releases**](https://github.com/joohaongi-source/ongi-capture-tool/releases) and download **`ONGI-Capture-Tool-v1.2.0.exe`**.
+### Option 1: Windows Installer (Recommended — Start Menu & Installed Apps)
+1. Go to [**Releases**](https://github.com/joohaongi-source/ongi-capture-tool/releases) and download **`ONGI-Capture-Tool-v1.2.1-Setup.exe`**.
+2. Run the installer to register ONGI Capture Tool in the Windows Start Menu and **Settings > Apps > Installed apps**.
+
+### Option 2: Portable Standalone `.exe` (No Installation Required)
+1. Download **`ONGI-Capture-Tool-v1.2.1-Portable.exe`** from [**Releases**](https://github.com/joohaongi-source/ongi-capture-tool/releases).
 2. Double-click to run immediately.
 
-### Option 2: Run from Source
+### Option 3: Run from Source
 ```bash
 git clone https://github.com/joohaongi-source/ongi-capture-tool.git
 cd ongi-capture-tool
