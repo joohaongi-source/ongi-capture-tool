@@ -175,19 +175,25 @@ class ScreenRecorderController(QWidget):
         stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         self.output_path = os.path.join(self.save_dir, f"녹화_{stamp}.mp4")
 
+        # libx264 + yuv420p 규격은 가로·세로가 반드시 짝수여야 함
+        rec_w = max(2, self.phys_rect.width() - (self.phys_rect.width() % 2))
+        rec_h = max(2, self.phys_rect.height() - (self.phys_rect.height() % 2))
+
         cmd = [
             ffmpeg,
             "-y",
+            "-loglevel", "error",
             "-f", "gdigrab",
             "-framerate", str(self.fps),
             "-draw_mouse", "1" if self.include_cursor else "0",
             "-offset_x", str(self.phys_rect.x()),
             "-offset_y", str(self.phys_rect.y()),
-            "-video_size", f"{self.phys_rect.width()}x{self.phys_rect.height()}",
+            "-video_size", f"{rec_w}x{rec_h}",
             "-i", "desktop",
-            "-vcodec", "libx264",
+            "-c:v", "libx264",
             "-preset", "ultrafast",
             "-pix_fmt", "yuv420p",
+            "-movflags", "+faststart",
             self.output_path,
         ]
         try:
@@ -196,7 +202,7 @@ class ScreenRecorderController(QWidget):
                 cmd,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
                 creationflags=creationflags,
             )
         except Exception as exc:
@@ -217,9 +223,11 @@ class ScreenRecorderController(QWidget):
         self.timer.stop()
         if self.process and self.process.poll() is None:
             try:
-                self.process.stdin.write(b"q\n")
-                self.process.stdin.flush()
-                self.process.wait(timeout=8)
+                if self.process.stdin:
+                    self.process.stdin.write(b"q\n")
+                    self.process.stdin.flush()
+                    self.process.stdin.close()
+                self.process.wait(timeout=15)
             except Exception:
                 self.process.terminate()
                 try:
