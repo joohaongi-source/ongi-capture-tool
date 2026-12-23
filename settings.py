@@ -4,7 +4,30 @@ import sys
 from pathlib import Path
 
 
-DEFAULT_SAVE_DIR = str(Path.home() / "Pictures" / "Screenshots")
+def _get_real_pictures_dir() -> Path:
+    """OneDrive 사진 폴더를 포함한 Windows 실제 사진 폴더 경로를 조회합니다."""
+    if os.name == "nt":
+        try:
+            import winreg
+            for subkey in (
+                r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
+                r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders",
+            ):
+                try:
+                    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, subkey) as key:
+                        val, _ = winreg.QueryValueEx(key, "My Pictures")
+                        expanded = os.path.expandvars(str(val))
+                        if expanded and os.path.isdir(expanded):
+                            return Path(expanded)
+                except OSError:
+                    pass
+        except Exception:
+            pass
+    return Path.home() / "Pictures"
+
+
+_LEGACY_PICTURES_SAVE_DIR = str(Path.home() / "Pictures" / "Screenshots")
+DEFAULT_SAVE_DIR = str(_get_real_pictures_dir() / "Screenshots")
 _EXE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 
 
@@ -61,6 +84,13 @@ def load_settings() -> dict:
                 loaded = json.load(f)
             if isinstance(loaded, dict):
                 data.update(loaded)
+                # 예전 기본값(로컬 Pictures\Screenshots)이 그대로 남아 있으면 실제 사진 폴더(OneDrive 등)로 자동 보정
+                if (
+                    data.get("save_dir", "").lower() == _LEGACY_PICTURES_SAVE_DIR.lower()
+                    and DEFAULT_SAVE_DIR.lower() != _LEGACY_PICTURES_SAVE_DIR.lower()
+                ):
+                    data["save_dir"] = DEFAULT_SAVE_DIR
+                    save_settings(data)
         except Exception:
             pass
     try:
