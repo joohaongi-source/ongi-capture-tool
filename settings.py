@@ -5,8 +5,30 @@ from pathlib import Path
 
 
 DEFAULT_SAVE_DIR = str(Path.home() / "Pictures" / "Screenshots")
-_BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
-SETTINGS_FILE = _BASE_DIR / "settings.json"
+_EXE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
+
+
+def _resolve_settings_file() -> Path:
+    """C:\\Program Files 설치 시 권한 오류가 없도록 Windows 표준 %APPDATA% 경로에 설정을 저장합니다."""
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        cfg_dir = Path(appdata) / "ONGI Capture Tool"
+        try:
+            cfg_dir.mkdir(parents=True, exist_ok=True)
+            target = cfg_dir / "settings.json"
+            legacy = _EXE_DIR / "settings.json"
+            if not target.exists() and legacy.exists():
+                try:
+                    target.write_text(legacy.read_text(encoding="utf-8"), encoding="utf-8")
+                except OSError:
+                    pass
+            return target
+        except OSError:
+            pass
+    return _EXE_DIR / "settings.json"
+
+
+SETTINGS_FILE = _resolve_settings_file()
 
 DEFAULT_SETTINGS = {
     "auto_copy": True,
